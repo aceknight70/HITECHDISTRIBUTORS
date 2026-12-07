@@ -196,9 +196,9 @@ const ProductCard = ({ p, onAdd, onView, onAskCoop, index, displayPrice }: { p: 
   }, [p]);
 
   return (
-    <div className="bg-white border-2 border-[#1a2a4a] p-4 flex flex-col gap-3 relative group hover:shadow-[8px_8px_0px_0px_rgba(26,42,74,1)] transition-all">
+    <div className="bg-white border-2 border-[#1a2a4a] p-3 flex flex-col gap-1.5 relative group hover:shadow-[6px_6px_0px_0px_rgba(26,42,74,1)] transition-all">
       <div className="flex justify-between items-center text-[10px] font-bold text-slate-500 uppercase tracking-widest">
-        <span className="bg-slate-200 text-slate-800 px-2 py-0.5 rounded flex items-center gap-1 border border-slate-300">
+        <span className="bg-slate-200 text-slate-800 px-1.5 py-0.5 rounded flex items-center gap-1 border border-slate-300">
           <span className="opacity-60 text-[8px]">No.</span> {p.displayOrder || index + 1}
         </span>
         <div className="flex gap-1">
@@ -208,7 +208,7 @@ const ProductCard = ({ p, onAdd, onView, onAskCoop, index, displayPrice }: { p: 
         </div>
       </div>
       
-      <div className="w-full h-[160px] bg-slate-50 flex items-center justify-center border border-dashed border-slate-300 rounded shadow-sm overflow-hidden relative cursor-pointer group-hover:bg-slate-100/80 transition-all" onClick={() => onView(p)}>
+      <div className="w-full h-[128px] bg-slate-50 flex items-center justify-center border border-dashed border-slate-300 rounded shadow-sm overflow-hidden relative cursor-pointer group-hover:bg-slate-100/80 transition-all" onClick={() => onView(p)}>
         {imgSrc ? (
           <img 
             src={imgSrc} 
@@ -220,78 +220,77 @@ const ProductCard = ({ p, onAdd, onView, onAskCoop, index, displayPrice }: { p: 
             }}
           />
         ) : (
-          <div className="text-slate-400 opacity-80 flex flex-col items-center justify-center gap-1.5 p-4 text-center">
+          <div className="text-slate-400 opacity-80 flex flex-col items-center justify-center gap-1 p-3 text-center">
             {p.cat === "laptops" ? (
-              <Laptop className="w-10 h-10 text-slate-400" />
+              <Laptop className="w-8 h-8 text-slate-400" />
             ) : p.cat === "printers" ? (
-              <Printer className="w-10 h-10 text-slate-400" />
+              <Printer className="w-8 h-8 text-slate-400" />
             ) : (
-              <Box className="w-10 h-10 text-slate-400" />
+              <Box className="w-8 h-8 text-slate-400" />
             )}
-            <span className="text-[9px] font-black tracking-wider uppercase text-slate-500 mt-1">No Image Uploaded</span>
+            <span className="text-[9px] font-black tracking-wider uppercase text-slate-500">No Image Uploaded</span>
             <span className="text-[8px] text-slate-400 font-medium">(Click to Add Photo)</span>
           </div>
         )}
       </div>
 
-      <div className="flex gap-2 flex-wrap">
-        <span className="px-2 py-1 bg-[#1a2a4a] text-white text-[9px] font-bold uppercase tracking-wider">{p.brand || "HITECH"}</span>
-        <span className={`px-2 py-1 border border-[#1a2a4a] text-[9px] font-bold uppercase tracking-wider ${SOLAR_CATEGORIES.some(sc => sc.id === p.cat) ? 'bg-red-100 text-[#dc3545]' : 'bg-slate-200 text-black'}`}>{p.cat}</span>
-        <span className={`px-2 py-1 bg-slate-100 border border-slate-300 text-[9px] font-mono tracking-wider truncate max-w-[120px] ${SOLAR_CATEGORIES.some(sc => sc.id === p.cat) ? 'text-[#dc3545]' : 'text-slate-600'}`}>CODE: {p.pn || "—"}</span>
+      <div className="flex gap-1.5 flex-wrap">
+        <span className="px-1.5 py-0.5 bg-[#1a2a4a] text-white text-[9px] font-bold uppercase tracking-wider">{p.brand || "HITECH"}</span>
+        <span className={`px-1.5 py-0.5 border border-[#1a2a4a] text-[9px] font-bold uppercase tracking-wider ${SOLAR_CATEGORIES.some(sc => sc.id === p.cat) ? 'bg-red-100 text-[#dc3545]' : 'bg-slate-200 text-black'}`}>{p.cat}</span>
+        <span className={`px-1.5 py-0.5 bg-slate-100 border border-slate-300 text-[9px] font-mono tracking-wider truncate max-w-[120px] ${SOLAR_CATEGORIES.some(sc => sc.id === p.cat) ? 'text-[#dc3545]' : 'text-slate-600'}`}>CODE: {p.pn || "—"}</span>
       </div>
 
-      <div className="pt-1 pb-1">
+      <div>
         <h3 className="font-bold text-sm text-[#1a1a2e] leading-tight">{p.n}</h3>
       </div>
 
-      <div className="border-t border-[#1a2a4a] pt-2">
-        <p className={`text-[11px] leading-tight line-clamp-2 min-h-[30px] ${SOLAR_CATEGORIES.some(sc => sc.id === p.cat) ? 'text-[#dc3545]' : 'text-slate-800'}`}>{p.desc}</p>
+      <div className="border-t border-[#1a2a4a] pt-1.5">
+        <p className={`text-[11px] leading-tight line-clamp-2 ${SOLAR_CATEGORIES.some(sc => sc.id === p.cat) ? 'text-[#dc3545]' : 'text-slate-800'}`}>{p.desc}</p>
       </div>
 
       {p.bullets && (
-        <div className="border-t border-[#1a2a4a] pt-2">
-          <p className={`text-[10px] font-mono line-clamp-2 ${SOLAR_CATEGORIES.some(sc => sc.id === p.cat) ? 'text-[#dc3545]' : 'text-slate-600'}`}>{p.bullets}</p>
+        <div className="border-t border-[#1a2a4a] pt-1.5">
+          <p className={`text-[10px] font-mono line-clamp-1 ${SOLAR_CATEGORIES.some(sc => sc.id === p.cat) ? 'text-[#dc3545]' : 'text-slate-600'}`}>{p.bullets}</p>
         </div>
       )}
 
-      <div className="border-t border-[#1a2a4a] pt-2 flex items-start gap-1">
+      <div className="border-t border-[#1a2a4a] pt-1.5 flex items-start gap-1">
         <span className="text-xs">⚙️</span>
-        <p className={`text-[11px] font-serif italic line-clamp-2 ${SOLAR_CATEGORIES.some(sc => sc.id === p.cat) ? 'text-[#dc3545]' : 'text-slate-800'}`}>{p.sp}</p>
+        <p className={`text-[11px] font-serif italic line-clamp-1 ${SOLAR_CATEGORIES.some(sc => sc.id === p.cat) ? 'text-[#dc3545]' : 'text-slate-800'}`}>{p.sp}</p>
       </div>
 
-      <div className="border-t border-[#1a2a4a] pt-2 flex justify-between items-center">
+      <div className="border-t border-[#1a2a4a] pt-1.5 flex justify-between items-center gap-2">
         <span className="price text-sm font-bold font-mono text-[#1a1a2e]">{db.formatNaira(displayPrice || p.price)}</span>
-        {p.assurance && <span className="text-[10px] text-amber-600 font-bold uppercase tracking-wider flex items-center gap-1">⭐ {p.assurance}</span>}
+        <div className="flex items-center gap-2">
+          {p.assurance && <span className="text-[10px] text-amber-600 font-bold uppercase tracking-wider flex items-center gap-1">⭐ {p.assurance}</span>}
+          <span className="text-[10px] text-green-600 font-bold uppercase tracking-wider flex items-center gap-1">🟢 {p.stock || "In Stock"}</span>
+        </div>
       </div>
 
-      <div className="border-t border-[#1a2a4a] pt-2">
-        <span className="text-[10px] text-green-600 font-bold uppercase tracking-wider flex items-center gap-1">🟢 {p.stock || "In Stock"}</span>
-      </div>
-
-      <div className="border-t border-[#1a2a4a] pt-2 bg-[#1a2a4a] p-2 mt-2 -mx-4">
+      <div className="bg-[#1a2a4a] px-3 py-1.5 mt-0.5 -mx-3">
         <a href="#" className="text-[10px] text-white font-bold hover:underline flex items-center gap-1">👥 See what others think → Visit Website</a>
       </div>
 
-      <div className="border-t border-[#1a2a4a] pt-2 pb-1">
-        <span className="text-[10px] text-slate-500 font-mono flex items-center gap-1">
+      <div className="pt-0.5">
+        <span className="text-[9px] text-slate-500 font-mono flex items-center gap-1">
           📅 Viewed: {new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })} {new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true })}
         </span>
       </div>
 
-      <div className="border-t border-[#1a2a4a] pt-3 flex flex-wrap gap-2">
+      <div className="border-t border-[#1a2a4a] pt-2 flex flex-wrap gap-1.5">
         {p.price !== "CALL" && (
-          <button onClick={(e) => { e.stopPropagation(); onAdd(p); }} className="flex-1 min-w-[110px] py-2 bg-[#1a2a4a] hover:bg-slate-800 text-white text-[10px] font-bold uppercase tracking-wider flex items-center justify-center gap-1 cursor-pointer">
+          <button onClick={(e) => { e.stopPropagation(); onAdd(p); }} className="flex-1 min-w-[110px] py-1.5 bg-[#1a2a4a] hover:bg-slate-800 text-white text-[10px] font-bold uppercase tracking-wider flex items-center justify-center gap-1 cursor-pointer">
             🛒 ADD TO ORDER
           </button>
         )}
-        <button onClick={(e) => { e.stopPropagation(); onView(p); }} className="flex-1 min-w-[110px] py-2 bg-white hover:bg-slate-100 border border-[#1a2a4a] text-black text-[10px] font-bold uppercase tracking-wider flex items-center justify-center gap-1 cursor-pointer">
+        <button onClick={(e) => { e.stopPropagation(); onView(p); }} className="flex-1 min-w-[110px] py-1.5 bg-white hover:bg-slate-100 border border-[#1a2a4a] text-black text-[10px] font-bold uppercase tracking-wider flex items-center justify-center gap-1 cursor-pointer">
           🔍 VIEW DETAILS
         </button>
         {onAskCoop && (
           <button
             type="button"
             onClick={(e) => { e.stopPropagation(); onAskCoop(p); }}
-            className="w-full py-2 border border-[#1a2a4a] text-black text-[10px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer hover:opacity-90 transition-opacity"
+            className="w-full py-1.5 border border-[#1a2a4a] text-black text-[10px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer hover:opacity-90 transition-opacity"
             style={{ backgroundColor: "#facc15", color: "#0f172a" }}
           >
             <Building2 className="w-3.5 h-3.5 text-black shrink-0" />
