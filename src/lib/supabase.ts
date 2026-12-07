@@ -2610,3 +2610,799 @@ export async function reviewQuestionLogEntry(
   return data as HiTechQuestionLogEntry;
 }
 
+// -------------------------------------------------------------
+// PAY WITH MY COOPERATIVE RPC HELPERS (no localStorage, no browser PIN checks)
+// -------------------------------------------------------------
+
+export type CoopRequestStatus =
+  | "requested"
+  | "quoted"
+  | "approved"
+  | "paid_claimed"
+  | "payment_confirmed"
+  | "released"
+  | "declined_shop"
+  | "declined_coop"
+  | "expired"
+  | "cancelled";
+
+export function parseNairaNumeric(value: number | string | null | undefined): number {
+  if (value === null || value === undefined) return 0;
+  if (typeof value === "number") return Number.isFinite(value) ? value : 0;
+  const trimmed = String(value).trim();
+  if (!trimmed || trimmed.toUpperCase() === "CALL") return 0;
+  const cleaned = trimmed
+    .replace(/^(?:₦|NGN|N|\s)+/i, "")
+    .replace(/[₦,\s]/g, "")
+    .replace(/[^\d.-]/g, "");
+  const parsed = Number(cleaned);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+export function formatNaira(value: number | string | null | undefined): string {
+  if (value === null || value === undefined || value === "") return "—";
+  const str = String(value).trim();
+  if (str.toUpperCase() === "CALL") return "CALL";
+  if (!/\d/.test(str)) return str;
+  const num = parseNairaNumeric(str);
+  return `₦${num.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+}
+
+export interface CoopPublicItem {
+  code: string;
+  name: string;
+}
+
+export interface CoopPublicListResult extends HiTechRpcResult {
+  cooperatives?: CoopPublicItem[];
+}
+
+export interface CoopCreateRequestResult extends HiTechRpcResult {
+  request_no?: string;
+}
+
+export interface CoopRequestStatusResult extends HiTechRpcResult {
+  request_no?: string;
+  status?: CoopRequestStatus | string;
+  cooperative?: string;
+  product_name?: string;
+  quantity?: number;
+  amount?: number | string | null;
+  amount_confirmed?: boolean;
+  quote_valid_until?: string | null;
+  pay_by?: string | null;
+  approval_code?: string | null;
+  decline_reason?: string | null;
+}
+
+export interface CoopDeskSession {
+  id: string;
+  code: string;
+  name: string;
+}
+
+export interface CoopLoginResult extends HiTechRpcResult {
+  id?: string;
+  code?: string;
+  name?: string;
+  locked?: boolean;
+  locked_until?: string | null;
+}
+
+export interface CoopDeskRequestRecord {
+  request_no: string;
+  member_code?: string;
+  member_name?: string;
+  member_phone?: string;
+  product_name?: string;
+  quantity?: number;
+  status: CoopRequestStatus | string;
+  amount?: number | string | null;
+  amount_confirmed?: boolean;
+  quote_valid_until?: string | null;
+  pay_by?: string | null;
+  approval_code?: string | null;
+  decline_reason?: string | null;
+  created_at?: string;
+}
+
+export interface CoopListRequestsResult extends HiTechRpcResult {
+  requests?: CoopDeskRequestRecord[];
+}
+
+export interface CoopDecideResult extends HiTechRpcResult {
+  status?: string;
+  approval_code?: string | null;
+  pay_by?: string | null;
+}
+
+export interface ShopCoopRequestRecord {
+  request_no: string;
+  cooperative?: string;
+  member_code?: string;
+  member_name?: string;
+  member_phone?: string;
+  product_ref?: string;
+  product_name?: string;
+  quantity?: number;
+  status: CoopRequestStatus | string;
+  quoted_unit_price?: number | string | null;
+  confirmed_unit_price?: number | string | null;
+  coop_unit_price?: number | string | null;
+  amount_due?: number | string | null;
+  platform_fee?: number | string | null;
+  quote_valid_until?: string | null;
+  pay_by?: string | null;
+  payment_ref?: string | null;
+  paid_claimed_at?: string | null;
+  bank_ref?: string | null;
+  decline_reason?: string | null;
+  released_to?: string | null;
+  released_at?: string | null;
+  created_at?: string;
+}
+
+export interface ShopListCoopRequestsResult extends HiTechRpcResult {
+  requests?: ShopCoopRequestRecord[];
+}
+
+export interface ShopReviewResult extends HiTechRpcResult {
+  amount_due?: number | string | null;
+  status?: string;
+}
+
+export interface AdminCoopRecord {
+  code: string;
+  name: string;
+  reg_number?: string;
+  contact_name?: string;
+  contact_phone?: string;
+  status: "pending" | "verified" | "suspended" | string;
+  coop_discount_pct?: number;
+  service_charge_pct?: number;
+  platform_fee_pct?: number;
+  requests?: number;
+  released?: number;
+}
+
+export interface AdminListCoopsResult extends HiTechRpcResult {
+  cooperatives?: AdminCoopRecord[];
+}
+
+export async function hitechCoopPublicList(): Promise<CoopPublicListResult> {
+  try {
+    const { data, error } = await supabase.rpc("hitech_coop_public_list");
+    return normalizeRpcResponse<CoopPublicListResult>(data, error);
+  } catch (err: any) {
+    return { ok: false, message: err?.message || "Unable to load cooperatives." };
+  }
+}
+
+export async function hitechCoopCreateRequest(params: {
+  p_coop_code: string;
+  p_member_code: string;
+  p_member_name: string;
+  p_member_phone: string;
+  p_product_ref: string;
+  p_product_name: string;
+  p_quoted_price: number;
+  p_quantity: number;
+}): Promise<CoopCreateRequestResult> {
+  try {
+    const { data, error } = await supabase.rpc("hitech_coop_create_request", {
+      p_coop_code: params.p_coop_code.trim(),
+      p_member_code: params.p_member_code.trim(),
+      p_member_name: params.p_member_name.trim(),
+      p_member_phone: params.p_member_phone.trim(),
+      p_product_ref: params.p_product_ref.trim(),
+      p_product_name: params.p_product_name.trim(),
+      p_quoted_price: params.p_quoted_price,
+      p_quantity: params.p_quantity,
+    });
+    return normalizeRpcResponse<CoopCreateRequestResult>(data, error);
+  } catch (err: any) {
+    return { ok: false, message: err?.message || "Unable to create cooperative request." };
+  }
+}
+
+export async function hitechCoopRequestStatus(
+  p_request_no: string,
+  p_phone: string
+): Promise<CoopRequestStatusResult> {
+  try {
+    const { data, error } = await supabase.rpc("hitech_coop_request_status", {
+      p_request_no: p_request_no.trim(),
+      p_phone: p_phone.trim(),
+    });
+    return normalizeRpcResponse<CoopRequestStatusResult>(data, error);
+  } catch (err: any) {
+    return { ok: false, message: err?.message || "Unable to check request status." };
+  }
+}
+
+export async function hitechCoopCancelRequest(
+  p_request_no: string,
+  p_phone: string
+): Promise<HiTechRpcResult> {
+  try {
+    const { data, error } = await supabase.rpc("hitech_coop_cancel_request", {
+      p_request_no: p_request_no.trim(),
+      p_phone: p_phone.trim(),
+    });
+    return normalizeRpcResponse<HiTechRpcResult>(data, error);
+  } catch (err: any) {
+    return { ok: false, message: err?.message || "Unable to cancel request." };
+  }
+}
+
+export async function hitechCoopLogin(
+  p_coop_code: string,
+  p_pin: string
+): Promise<CoopLoginResult> {
+  try {
+    const { data, error } = await supabase.rpc("hitech_coop_login", {
+      p_coop_code: p_coop_code.trim(),
+      p_pin: p_pin.trim(),
+    });
+    return normalizeRpcResponse<CoopLoginResult>(data, error);
+  } catch (err: any) {
+    return { ok: false, message: err?.message || "Unable to reach cooperative login service." };
+  }
+}
+
+export async function hitechCoopChangePin(
+  p_coop_code: string,
+  p_old_pin: string,
+  p_new_pin: string
+): Promise<HiTechRpcResult> {
+  try {
+    const { data, error } = await supabase.rpc("hitech_coop_change_pin", {
+      p_coop_code: p_coop_code.trim(),
+      p_old_pin: p_old_pin.trim(),
+      p_new_pin: p_new_pin.trim(),
+    });
+    return normalizeRpcResponse<HiTechRpcResult>(data, error);
+  } catch (err: any) {
+    return { ok: false, message: err?.message || "Unable to change cooperative PIN." };
+  }
+}
+
+export async function hitechCoopListRequests(
+  p_coop_code: string,
+  p_pin: string
+): Promise<CoopListRequestsResult> {
+  try {
+    const { data, error } = await supabase.rpc("hitech_coop_list_requests", {
+      p_coop_code: p_coop_code.trim(),
+      p_pin: p_pin.trim(),
+    });
+    return normalizeRpcResponse<CoopListRequestsResult>(data, error);
+  } catch (err: any) {
+    return { ok: false, message: err?.message || "Unable to load cooperative requests." };
+  }
+}
+
+export async function hitechCoopDecide(params: {
+  p_coop_code: string;
+  p_pin: string;
+  p_request_no: string;
+  p_decision: "approve" | "decline";
+  p_officer_name: string;
+  p_note: string;
+}): Promise<CoopDecideResult> {
+  try {
+    const { data, error } = await supabase.rpc("hitech_coop_decide", {
+      p_coop_code: params.p_coop_code.trim(),
+      p_pin: params.p_pin.trim(),
+      p_request_no: params.p_request_no.trim(),
+      p_decision: params.p_decision,
+      p_officer_name: params.p_officer_name.trim(),
+      p_note: params.p_note.trim(),
+    });
+    return normalizeRpcResponse<CoopDecideResult>(data, error);
+  } catch (err: any) {
+    return { ok: false, message: err?.message || "Unable to submit cooperative decision." };
+  }
+}
+
+export async function hitechCoopMarkPaid(params: {
+  p_coop_code: string;
+  p_pin: string;
+  p_request_no: string;
+  p_officer_name: string;
+  p_payment_ref: string;
+  p_amount: number;
+}): Promise<HiTechRpcResult> {
+  try {
+    const { data, error } = await supabase.rpc("hitech_coop_mark_paid", {
+      p_coop_code: params.p_coop_code.trim(),
+      p_pin: params.p_pin.trim(),
+      p_request_no: params.p_request_no.trim(),
+      p_officer_name: params.p_officer_name.trim(),
+      p_payment_ref: params.p_payment_ref.trim(),
+      p_amount: params.p_amount,
+    });
+    return normalizeRpcResponse<HiTechRpcResult>(data, error);
+  } catch (err: any) {
+    return { ok: false, message: err?.message || "Unable to record payment claim." };
+  }
+}
+
+export async function hitechShopListCoopRequests(
+  p_code: string,
+  p_pin: string,
+  p_status: string | null = null
+): Promise<ShopListCoopRequestsResult> {
+  try {
+    const { data, error } = await supabase.rpc("hitech_shop_list_coop_requests", {
+      p_code: p_code.trim(),
+      p_pin: p_pin.trim(),
+      p_status,
+    });
+    return normalizeRpcResponse<ShopListCoopRequestsResult>(data, error);
+  } catch (err: any) {
+    return { ok: false, message: err?.message || "Unable to load cooperative requests." };
+  }
+}
+
+export async function hitechShopReview(params: {
+  p_code: string;
+  p_pin: string;
+  p_request_no: string;
+  p_action: "quote" | "decline";
+  p_unit_price: number;
+  p_note: string;
+}): Promise<ShopReviewResult> {
+  try {
+    const { data, error } = await supabase.rpc("hitech_shop_review", {
+      p_code: params.p_code.trim(),
+      p_pin: params.p_pin.trim(),
+      p_request_no: params.p_request_no.trim(),
+      p_action: params.p_action,
+      p_unit_price: params.p_unit_price,
+      p_note: params.p_note.trim(),
+    });
+    return normalizeRpcResponse<ShopReviewResult>(data, error);
+  } catch (err: any) {
+    return { ok: false, message: err?.message || "Unable to review cooperative request." };
+  }
+}
+
+export async function hitechShopConfirmPayment(params: {
+  p_code: string;
+  p_pin: string;
+  p_request_no: string;
+  p_bank_ref: string;
+  p_amount_received: number;
+  p_note: string;
+}): Promise<HiTechRpcResult> {
+  try {
+    const { data, error } = await supabase.rpc("hitech_shop_confirm_payment", {
+      p_code: params.p_code.trim(),
+      p_pin: params.p_pin.trim(),
+      p_request_no: params.p_request_no.trim(),
+      p_bank_ref: params.p_bank_ref.trim(),
+      p_amount_received: params.p_amount_received,
+      p_note: params.p_note.trim(),
+    });
+    return normalizeRpcResponse<HiTechRpcResult>(data, error);
+  } catch (err: any) {
+    return { ok: false, message: err?.message || "Unable to confirm payment." };
+  }
+}
+
+export async function hitechShopRelease(params: {
+  p_code: string;
+  p_pin: string;
+  p_request_no: string;
+  p_approval_code: string;
+  p_released_to: string;
+}): Promise<HiTechRpcResult> {
+  try {
+    const { data, error } = await supabase.rpc("hitech_shop_release", {
+      p_code: params.p_code.trim(),
+      p_pin: params.p_pin.trim(),
+      p_request_no: params.p_request_no.trim(),
+      p_approval_code: params.p_approval_code.trim(),
+      p_released_to: params.p_released_to.trim(),
+    });
+    return normalizeRpcResponse<HiTechRpcResult>(data, error);
+  } catch (err: any) {
+    return { ok: false, message: err?.message || "Unable to release item." };
+  }
+}
+
+export async function hitechAdminAddCoop(params: {
+  p_admin_code: string;
+  p_admin_pin: string;
+  p_code: string;
+  p_name: string;
+  p_reg_number: string;
+  p_contact_name: string;
+  p_contact_phone: string;
+  p_pin: string;
+}): Promise<HiTechRpcResult> {
+  try {
+    const { data, error } = await supabase.rpc("hitech_admin_add_coop", {
+      p_admin_code: params.p_admin_code.trim(),
+      p_admin_pin: params.p_admin_pin.trim(),
+      p_code: params.p_code.trim(),
+      p_name: params.p_name.trim(),
+      p_reg_number: params.p_reg_number.trim(),
+      p_contact_name: params.p_contact_name.trim(),
+      p_contact_phone: params.p_contact_phone.trim(),
+      p_pin: params.p_pin.trim(),
+    });
+    return normalizeRpcResponse<HiTechRpcResult>(data, error);
+  } catch (err: any) {
+    return { ok: false, message: err?.message || "Unable to add cooperative." };
+  }
+}
+
+export async function hitechAdminSetCoopStatus(params: {
+  p_admin_code: string;
+  p_admin_pin: string;
+  p_coop_code: string;
+  p_status: "pending" | "verified" | "suspended";
+}): Promise<HiTechRpcResult> {
+  try {
+    const { data, error } = await supabase.rpc("hitech_admin_set_coop_status", {
+      p_admin_code: params.p_admin_code.trim(),
+      p_admin_pin: params.p_admin_pin.trim(),
+      p_coop_code: params.p_coop_code.trim(),
+      p_status: params.p_status,
+    });
+    return normalizeRpcResponse<HiTechRpcResult>(data, error);
+  } catch (err: any) {
+    return { ok: false, message: err?.message || "Unable to update cooperative status." };
+  }
+}
+
+export async function hitechAdminSetCoopPin(params: {
+  p_admin_code: string;
+  p_admin_pin: string;
+  p_coop_code: string;
+  p_new_pin: string;
+}): Promise<HiTechRpcResult> {
+  try {
+    const { data, error } = await supabase.rpc("hitech_admin_set_coop_pin", {
+      p_admin_code: params.p_admin_code.trim(),
+      p_admin_pin: params.p_admin_pin.trim(),
+      p_coop_code: params.p_coop_code.trim(),
+      p_new_pin: params.p_new_pin.trim(),
+    });
+    return normalizeRpcResponse<HiTechRpcResult>(data, error);
+  } catch (err: any) {
+    return { ok: false, message: err?.message || "Unable to set cooperative PIN." };
+  }
+}
+
+export async function hitechAdminSetCoopTerms(params: {
+  p_admin_code: string;
+  p_admin_pin: string;
+  p_coop_code: string;
+  p_discount_pct: number;
+  p_service_charge_pct: number;
+  p_platform_fee_pct: number;
+}): Promise<HiTechRpcResult> {
+  try {
+    const { data, error } = await supabase.rpc("hitech_admin_set_coop_terms", {
+      p_admin_code: params.p_admin_code.trim(),
+      p_admin_pin: params.p_admin_pin.trim(),
+      p_coop_code: params.p_coop_code.trim(),
+      p_discount_pct: params.p_discount_pct,
+      p_service_charge_pct: params.p_service_charge_pct,
+      p_platform_fee_pct: params.p_platform_fee_pct,
+    });
+    return normalizeRpcResponse<HiTechRpcResult>(data, error);
+  } catch (err: any) {
+    return { ok: false, message: err?.message || "Unable to save cooperative percentages." };
+  }
+}
+
+export async function hitechAdminListCoops(
+  p_admin_code: string,
+  p_admin_pin: string
+): Promise<AdminListCoopsResult> {
+  try {
+    const { data, error } = await supabase.rpc("hitech_admin_list_coops", {
+      p_admin_code: p_admin_code.trim(),
+      p_admin_pin: p_admin_pin.trim(),
+    });
+    return normalizeRpcResponse<AdminListCoopsResult>(data, error);
+  } catch (err: any) {
+    return { ok: false, message: err?.message || "Unable to load cooperatives." };
+  }
+}
+
+// -------------------------------------------------------------
+// INVITE MY COOPERATIVE & HITECH PAYMENT SETTINGS
+// -------------------------------------------------------------
+
+export interface CoopInviteCreateResult extends HiTechRpcResult {
+  code?: string;
+  invite_code?: string;
+  path?: string;
+  share_text?: string;
+  already_on_hitech?: boolean;
+  coop_code?: string;
+  coop_name?: string;
+}
+
+export interface CoopInvitePublicResult extends HiTechRpcResult {
+  code?: string;
+  coop_name?: string;
+  demand_count?: number;
+  status?: string;
+}
+
+export interface CoopInviteStatusResult extends HiTechRpcResult {
+  code?: string;
+  status?: string;
+  label?: string;
+  coop_name?: string;
+  coop_code?: string;
+}
+
+export interface AdminCoopApplicationRecord {
+  id?: string;
+  application_id?: string;
+  invite_code?: string;
+  coop_name?: string;
+  reg_number?: string;
+  president?: string;
+  secretary?: string | null;
+  phone?: string;
+  members?: number;
+  invites_waiting?: number;
+  demand_count?: number;
+  certificate_path?: string;
+  similar_existing?: boolean;
+  similar_note?: string | null;
+  status?: string;
+  created_at?: string;
+}
+
+export interface AdminListCoopApplicationsResult extends HiTechRpcResult {
+  applications?: AdminCoopApplicationRecord[];
+}
+
+export interface AdminVerifyCoopApplicationResult extends HiTechRpcResult {
+  coop_code?: string;
+  code?: string;
+  requests_created?: number;
+}
+
+export interface CoopPayDetailsResult extends HiTechRpcResult {
+  bank_name?: string;
+  account_name?: string;
+  account_number?: string;
+  amount?: number | string | null;
+  reference?: string;
+  payment_ref?: string;
+}
+
+/**
+ * Upload registration certificate to Supabase storage bucket `hitech-coop-certs`
+ * under `applications/<random id>-<filename>`. Upload only; never reads back.
+ */
+export async function uploadCoopCertificate(file: File): Promise<{
+  ok: boolean;
+  path?: string;
+  message?: string;
+}> {
+  try {
+    const randomId =
+      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    const safeName = (file.name || "certificate.jpg")
+      .replace(/[^a-zA-Z0-9._-]/g, "_")
+      .slice(0, 80);
+    const objectPath = `applications/${randomId}-${safeName}`;
+
+    const { error } = await supabase.storage
+      .from("hitech-coop-certs")
+      .upload(objectPath, file, {
+        cacheControl: "3600",
+        upsert: false,
+      });
+
+    if (error) {
+      return {
+        ok: false,
+        message: error.message || "Could not upload registration certificate.",
+      };
+    }
+
+    return { ok: true, path: objectPath };
+  } catch (err: any) {
+    return {
+      ok: false,
+      message: err?.message || "Could not upload registration certificate.",
+    };
+  }
+}
+
+export async function hitechCoopInviteCreate(params: {
+  p_coop_name: string;
+  p_officer_name: string;
+  p_officer_phone: string;
+  p_member_code: string;
+  p_member_name: string;
+  p_member_phone: string;
+  p_item_note: string;
+  p_product_ref: string;
+  p_product_name: string;
+  p_quoted_price: number;
+  p_quantity: number;
+  p_consent: boolean;
+}): Promise<CoopInviteCreateResult> {
+  try {
+    const { data, error } = await supabase.rpc("hitech_coop_invite_create", {
+      p_coop_name: params.p_coop_name.trim(),
+      p_officer_name: params.p_officer_name.trim(),
+      p_officer_phone: params.p_officer_phone.trim(),
+      p_member_code: params.p_member_code.trim(),
+      p_member_name: params.p_member_name.trim(),
+      p_member_phone: params.p_member_phone.trim(),
+      p_item_note: params.p_item_note.trim(),
+      p_product_ref: params.p_product_ref.trim(),
+      p_product_name: params.p_product_name.trim(),
+      p_quoted_price: params.p_quoted_price,
+      p_quantity: params.p_quantity,
+      p_consent: params.p_consent,
+    });
+    return normalizeRpcResponse<CoopInviteCreateResult>(data, error);
+  } catch (err: any) {
+    return { ok: false, message: err?.message || "Unable to create cooperative invite." };
+  }
+}
+
+export async function hitechCoopInvitePublic(
+  p_code: string
+): Promise<CoopInvitePublicResult> {
+  try {
+    const { data, error } = await supabase.rpc("hitech_coop_invite_public", {
+      p_code: p_code.trim(),
+    });
+    return normalizeRpcResponse<CoopInvitePublicResult>(data, error);
+  } catch (err: any) {
+    return { ok: false, message: err?.message || "Unable to load cooperative invitation." };
+  }
+}
+
+export async function hitechCoopInviteApply(params: {
+  p_code: string;
+  p_reg_number: string;
+  p_president: string;
+  p_secretary: string;
+  p_phone: string;
+  p_members: number;
+  p_certificate_path: string;
+}): Promise<HiTechRpcResult> {
+  try {
+    const { data, error } = await supabase.rpc("hitech_coop_invite_apply", {
+      p_code: params.p_code.trim(),
+      p_reg_number: params.p_reg_number.trim(),
+      p_president: params.p_president.trim(),
+      p_secretary: params.p_secretary.trim() || null,
+      p_phone: params.p_phone.trim(),
+      p_members: params.p_members,
+      p_certificate_path: params.p_certificate_path.trim(),
+    });
+    return normalizeRpcResponse<HiTechRpcResult>(data, error);
+  } catch (err: any) {
+    return { ok: false, message: err?.message || "Unable to submit cooperative application." };
+  }
+}
+
+export async function hitechCoopInviteStatus(
+  p_code: string,
+  p_phone: string
+): Promise<CoopInviteStatusResult> {
+  try {
+    const { data, error } = await supabase.rpc("hitech_coop_invite_status", {
+      p_code: p_code.trim(),
+      p_phone: p_phone.trim(),
+    });
+    return normalizeRpcResponse<CoopInviteStatusResult>(data, error);
+  } catch (err: any) {
+    return { ok: false, message: err?.message || "Unable to check invite status." };
+  }
+}
+
+export async function hitechAdminListCoopApplications(
+  p_admin_code: string,
+  p_admin_pin: string
+): Promise<AdminListCoopApplicationsResult> {
+  try {
+    const { data, error } = await supabase.rpc("hitech_admin_list_coop_applications", {
+      p_admin_code: p_admin_code.trim(),
+      p_admin_pin: p_admin_pin.trim(),
+    });
+    return normalizeRpcResponse<AdminListCoopApplicationsResult>(data, error);
+  } catch (err: any) {
+    return { ok: false, message: err?.message || "Unable to load cooperative applications." };
+  }
+}
+
+export async function hitechAdminVerifyCoopApplication(params: {
+  p_admin_code: string;
+  p_admin_pin: string;
+  p_application_id: string;
+  p_coop_code: string;
+  p_pin: string;
+  p_check_note: string;
+}): Promise<AdminVerifyCoopApplicationResult> {
+  try {
+    const { data, error } = await supabase.rpc("hitech_admin_verify_coop_application", {
+      p_admin_code: params.p_admin_code.trim(),
+      p_admin_pin: params.p_admin_pin.trim(),
+      p_application_id: params.p_application_id,
+      p_coop_code: params.p_coop_code.trim() ? params.p_coop_code.trim().toUpperCase() : null,
+      p_pin: params.p_pin.trim(),
+      p_check_note: params.p_check_note.trim(),
+    });
+    return normalizeRpcResponse<AdminVerifyCoopApplicationResult>(data, error);
+  } catch (err: any) {
+    return { ok: false, message: err?.message || "Unable to verify cooperative application." };
+  }
+}
+
+export async function hitechAdminRejectCoopApplication(params: {
+  p_admin_code: string;
+  p_admin_pin: string;
+  p_application_id: string;
+  p_reason: string;
+}): Promise<HiTechRpcResult> {
+  try {
+    const { data, error } = await supabase.rpc("hitech_admin_reject_coop_application", {
+      p_admin_code: params.p_admin_code.trim(),
+      p_admin_pin: params.p_admin_pin.trim(),
+      p_application_id: params.p_application_id,
+      p_reason: params.p_reason.trim(),
+    });
+    return normalizeRpcResponse<HiTechRpcResult>(data, error);
+  } catch (err: any) {
+    return { ok: false, message: err?.message || "Unable to reject cooperative application." };
+  }
+}
+
+export async function hitechAdminSetPaySettings(params: {
+  p_admin_code: string;
+  p_admin_pin: string;
+  p_bank_name: string;
+  p_account_name: string;
+  p_account_number: string;
+}): Promise<HiTechRpcResult> {
+  try {
+    const { data, error } = await supabase.rpc("hitech_admin_set_pay_settings", {
+      p_admin_code: params.p_admin_code.trim(),
+      p_admin_pin: params.p_admin_pin.trim(),
+      p_bank_name: params.p_bank_name.trim(),
+      p_account_name: params.p_account_name.trim(),
+      p_account_number: params.p_account_number.trim(),
+    });
+    return normalizeRpcResponse<HiTechRpcResult>(data, error);
+  } catch (err: any) {
+    return { ok: false, message: err?.message || "Unable to save HiTech payment details." };
+  }
+}
+
+export async function hitechCoopPayDetails(params: {
+  p_coop_code: string;
+  p_pin: string;
+  p_request_no: string;
+}): Promise<CoopPayDetailsResult> {
+  try {
+    const { data, error } = await supabase.rpc("hitech_coop_pay_details", {
+      p_coop_code: params.p_coop_code.trim(),
+      p_pin: params.p_pin.trim(),
+      p_request_no: params.p_request_no.trim(),
+    });
+    return normalizeRpcResponse<CoopPayDetailsResult>(data, error);
+  } catch (err: any) {
+    return { ok: false, message: err?.message || "Unable to load HiTech payment details." };
+  }
+}

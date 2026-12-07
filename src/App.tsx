@@ -61,7 +61,7 @@ import {
   Moon,
   Users,
   Store, Handshake, ExternalLink, Bot, ArrowLeft, Phone, DollarSign, PackageCheck, Copy, Check, AlertCircle, Share2, Link,
-  Truck, Key, LogOut, ClipboardList
+  Truck, Key, LogOut, ClipboardList, Building2
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import ManagerManageStaff from "./components/ManagerManageStaff";
@@ -71,6 +71,12 @@ import AdminReAuthDialog from "./components/AdminReAuthDialog";
 import LockoutCountdownBanner, { useLockoutRemainingSeconds } from "./components/LockoutCountdownBanner";
 import CustomerQuestionLog from "./components/CustomerQuestionLog";
 import ManagerQuestionLogReview from "./components/ManagerQuestionLogReview";
+import CoopRequestModal from "./components/CoopRequestModal";
+import CoopMyRequestModal from "./components/CoopMyRequestModal";
+import CooperativeDesk from "./components/CooperativeDesk";
+import StaffCoopRequestsSection from "./components/StaffCoopRequestsSection";
+import ManagerCooperativesSection from "./components/ManagerCooperativesSection";
+import CoopInvitePublicPage from "./components/CoopInvitePublicPage";
 import { supabase, base64ToBlob, uploadToSupabaseStorage, fetchHubAllies, saveHubAlly, deleteHubAlly, fetchHubTenants, saveHubTenant, deleteHubTenant, logAllyReferral, logTenantTraffic, findMatchingTenant, HubAlly, HubTenant, HubTenantProduct, HubTenantCommission, HubTenantOrder, MasterTenantNotification } from "./lib/supabase";
 import * as db from "./lib/supabase";
 import { PRODUCTS as initialProducts, SOLAR_PRODUCTS as initialSolarProducts, CATEGORIES, SOLAR_CATEGORIES, Product, SolarProduct, DEFAULT_CSV_DATA } from "./data/catalog";
@@ -180,7 +186,7 @@ const Teleprompter = ({ text }: { text: string }) => {
   );
 };
 
-const ProductCard = ({ p, onAdd, onView, index, displayPrice }: { p: Product; onAdd: (p: Product) => void; onView: (p: Product) => void; index: number; displayPrice?: string; key?: any }) => {
+const ProductCard = ({ p, onAdd, onView, onAskCoop, index, displayPrice }: { p: Product; onAdd: (p: Product) => void; onView: (p: Product) => void; onAskCoop?: (p: Product) => void; index: number; displayPrice?: string; key?: any }) => {
   const [imgSrc, setImgSrc] = React.useState<string>("");
 
   React.useEffect(() => {
@@ -254,7 +260,7 @@ const ProductCard = ({ p, onAdd, onView, index, displayPrice }: { p: Product; on
       </div>
 
       <div className="border-t border-[#1a2a4a] pt-2 flex justify-between items-center">
-        <span className="price text-sm font-bold font-mono text-[#1a1a2e]">{p.price !== "CALL" && !p.price.includes("₦") ? "₦" : ""}{displayPrice || p.price}</span>
+        <span className="price text-sm font-bold font-mono text-[#1a1a2e]">{db.formatNaira(displayPrice || p.price)}</span>
         {p.assurance && <span className="text-[10px] text-amber-600 font-bold uppercase tracking-wider flex items-center gap-1">⭐ {p.assurance}</span>}
       </div>
 
@@ -272,15 +278,26 @@ const ProductCard = ({ p, onAdd, onView, index, displayPrice }: { p: Product; on
         </span>
       </div>
 
-      <div className="border-t border-[#1a2a4a] pt-3 flex gap-2">
+      <div className="border-t border-[#1a2a4a] pt-3 flex flex-wrap gap-2">
         {p.price !== "CALL" && (
-          <button onClick={(e) => { e.stopPropagation(); onAdd(p); }} className="flex-1 py-2 bg-[#1a2a4a] hover:bg-slate-800 text-white text-[10px] font-bold uppercase tracking-wider flex items-center justify-center gap-1">
+          <button onClick={(e) => { e.stopPropagation(); onAdd(p); }} className="flex-1 min-w-[110px] py-2 bg-[#1a2a4a] hover:bg-slate-800 text-white text-[10px] font-bold uppercase tracking-wider flex items-center justify-center gap-1 cursor-pointer">
             🛒 ADD TO ORDER
           </button>
         )}
-        <button onClick={(e) => { e.stopPropagation(); onView(p); }} className="flex-1 py-2 bg-white hover:bg-slate-100 border border-[#1a2a4a] text-black text-[10px] font-bold uppercase tracking-wider flex items-center justify-center gap-1">
+        <button onClick={(e) => { e.stopPropagation(); onView(p); }} className="flex-1 min-w-[110px] py-2 bg-white hover:bg-slate-100 border border-[#1a2a4a] text-black text-[10px] font-bold uppercase tracking-wider flex items-center justify-center gap-1 cursor-pointer">
           🔍 VIEW DETAILS
         </button>
+        {onAskCoop && (
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); onAskCoop(p); }}
+            className="w-full py-2 border border-[#1a2a4a] text-black text-[10px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer hover:opacity-90 transition-opacity"
+            style={{ backgroundColor: "#facc15", color: "#0f172a" }}
+          >
+            <Building2 className="w-3.5 h-3.5 text-black shrink-0" />
+            <span>Ask my cooperative to pay</span>
+          </button>
+        )}
       </div>
     </div>
   );
@@ -394,6 +411,8 @@ const ProductDetailOverlay = ({
   setSolarProducts,
   getDisplayPrice, 
   addToCart,
+  onAskCoop,
+  canManage = false,
   WA_SALES
 }: {
   selectedProduct: Product | SolarProduct | null;
@@ -404,17 +423,20 @@ const ProductDetailOverlay = ({
   setSolarProducts?: React.Dispatch<React.SetStateAction<SolarProduct[]>>;
   getDisplayPrice: (p: Product | SolarProduct) => string;
   addToCart: (p: Product | SolarProduct) => void;
+  onAskCoop?: (p: Product | SolarProduct) => void;
+  canManage?: boolean;
   WA_SALES: string;
 }) => {
   const [activeView, setActiveView] = useState<"Manual" | "Front" | "Side" | "Back" | "Top">("Manual");
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [saveStatus, setSaveStatus] = useState<string | null>(null);
+  const [imgLoadFailed, setImgLoadFailed] = useState(false);
   
   const isSolarItem = selectedProduct ? (solarProducts && solarProducts.some(item => item.id === selectedProduct.id)) || SOLAR_CATEGORIES.some(sc => sc.id === selectedProduct.cat) : false;
 
   // Helper for closing & checking unsaved changes
   const handleClose = () => {
-    if (hasUnsavedChanges) {
+    if (canManage && hasUnsavedChanges) {
       if (window.confirm("You have unsaved changes. Are you sure you want to discard them?")) {
         setSelectedProduct(null);
       }
@@ -423,12 +445,20 @@ const ProductDetailOverlay = ({
     }
   };
 
-  // Reset view when product changes
+  // Reset view when product changes — auto-pick first available photo
   useEffect(() => {
     if (selectedProduct?.id) {
-      setActiveView("Manual");
+      const p = selectedProduct as Product;
+      const firstAvailable =
+        p.imgFront ? "Front" :
+        p.imgManual ? "Manual" :
+        p.imgSide ? "Side" :
+        p.imgBack ? "Back" :
+        p.imgTop ? "Top" : "Manual";
+      setActiveView(firstAvailable);
       setHasUnsavedChanges(false);
       setSaveStatus(null);
+      setImgLoadFailed(false);
     }
   }, [selectedProduct?.id]);
 
@@ -445,7 +475,7 @@ const ProductDetailOverlay = ({
       }
 
       // Ctrl+S or Cmd+S to save
-      if ((e.ctrlKey || e.metaKey) && e.key === "s") {
+      if (canManage && (e.ctrlKey || e.metaKey) && e.key === "s") {
         e.preventDefault();
         if (hasUnsavedChanges) {
           handleSaveChanges();
@@ -457,7 +487,7 @@ const ProductDetailOverlay = ({
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [selectedProduct, hasUnsavedChanges]);
+  }, [selectedProduct, hasUnsavedChanges, canManage]);
 
   if (!selectedProduct) return null;
 
@@ -628,7 +658,18 @@ const ProductDetailOverlay = ({
     }
   };
 
-  const currentImageUrl = getImageUrl(activeView);
+  const rawViewUrl = getImageUrl(activeView);
+  const availableViews = views.filter((v) => Boolean(getImageUrl(v)));
+  const currentImageUrl = canManage
+    ? rawViewUrl
+    : rawViewUrl ||
+      getImageUrl("Front") ||
+      getImageUrl("Manual") ||
+      getImageUrl("Side") ||
+      getImageUrl("Back") ||
+      getImageUrl("Top") ||
+      getCategoryFallbackImage(selectedProduct.cat || "");
+  const formattedDisplayPrice = db.formatNaira(getDisplayPrice(selectedProduct));
 
   return (
     <AnimatePresence>
@@ -644,35 +685,59 @@ const ProductDetailOverlay = ({
           <div className="w-full max-w-[430px] bg-[var(--dk2)] border-t border-slate-800 rounded-t-3xl overflow-hidden shadow-2xl max-h-[90vh] flex flex-col"
                onClick={(e) => e.stopPropagation()}>
             
-            {/* Drag Handle */}
-            <div className="h-6 w-full flex items-center justify-center border-b border-slate-900 flex-shrink-0 cursor-pointer"
+            {/* Drag Handle & Close */}
+            <div className="h-8 w-full flex items-center justify-between px-4 border-b border-slate-900 flex-shrink-0 cursor-pointer"
                  onClick={handleClose}>
-              <div className="w-12 h-1 bg-slate-700 rounded-full" />
+              <div className="w-6" />
+              <div className="w-12 h-1 bg-slate-600 rounded-full" />
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleClose();
+                }}
+                className="text-slate-300 hover:text-white p-1 cursor-pointer"
+                aria-label="Close"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
 
-            <div className="p-4 overflow-y-auto flex-grow flex flex-col gap-4">
-              <div className="flex justify-between items-center text-[10px] font-bold text-slate-500 uppercase tracking-widest">
-                <span className="bg-slate-800 text-slate-300 px-2 py-0.5 rounded flex items-center gap-1 border border-slate-700">
+            <div className="p-4 overflow-y-auto flex-grow flex flex-col gap-3">
+              <div className="flex justify-between items-center text-[10px] font-bold text-slate-400 uppercase tracking-widest flex-shrink-0">
+                <span className="bg-slate-800 text-slate-200 px-2 py-0.5 rounded flex items-center gap-1 border border-slate-700">
                   <span className="opacity-60 text-[8px]">No.</span> {(selectedProduct as any).displayOrder || products.indexOf(selectedProduct as Product) + 1}
                 </span>
-                <div className="flex gap-1">
-                  {views.map((view, idx) => (
-                    <div 
-                      key={view} 
-                      onClick={() => setActiveView(view)}
-                      className={`w-2 h-2 rounded-full cursor-pointer transition-colors ${activeView === view ? 'bg-amber-500' : 'bg-slate-600'} opacity-80`} 
-                    />
+                <div className="flex gap-1.5">
+                  {(canManage ? views : availableViews).map((view) => (
+                    <button
+                      type="button"
+                      key={view}
+                      onClick={() => {
+                        setImgLoadFailed(false);
+                        setActiveView(view);
+                      }}
+                      className={`px-2 py-0.5 rounded text-[9px] font-bold uppercase cursor-pointer transition-colors ${
+                        activeView === view
+                          ? "bg-amber-400 text-black"
+                          : "bg-slate-800 text-slate-300 hover:bg-slate-700"
+                      }`}
+                    >
+                      {view}
+                    </button>
                   ))}
                 </div>
               </div>
 
-              <div className="w-full h-[160px] bg-white border border-slate-200 rounded shadow-sm flex items-center justify-center text-slate-500 overflow-hidden relative">
-                {currentImageUrl ? (
+              {/* Product Photo Gallery at top (flex-shrink-0 so it is always visible) */}
+              <div className="w-full h-[200px] bg-white border border-slate-200 rounded-xl shadow-sm flex items-center justify-center text-slate-500 overflow-hidden relative flex-shrink-0">
+                {currentImageUrl && !imgLoadFailed ? (
                   <img 
                     src={currentImageUrl} 
                     alt={`${selectedProduct.n} ${activeView}`} 
-                    className="w-full h-full object-contain drop-shadow-sm hover:scale-105 transition-transform duration-300"
+                    className="w-full h-full object-contain drop-shadow-sm hover:scale-105 transition-transform duration-300 bg-white"
                     referrerPolicy="no-referrer"
+                    onError={() => setImgLoadFailed(true)}
                   />
                 ) : (
                   <div className="text-slate-400 opacity-80 flex flex-col items-center justify-center gap-1.5 p-4 text-center">
@@ -683,153 +748,197 @@ const ProductDetailOverlay = ({
                     ) : (
                       <Box className="w-10 h-10 text-slate-400" />
                     )}
-                    <span className="text-[9px] font-black tracking-wider uppercase text-slate-500 mt-1">No {activeView} Photo Uploaded</span>
-                    <span className="text-[8px] text-slate-400 font-medium">(Upload a photo for the "{activeView}" view below)</span>
+                    <span className="text-[9px] font-black tracking-wider uppercase text-slate-500 mt-1">
+                      {canManage ? `No ${activeView} Photo Uploaded` : "No Photo Available"}
+                    </span>
                   </div>
                 )}
               </div>
 
-              <div className="grid grid-cols-5 gap-1 mt-1">
-                {views.map(view => (
-                  <MediaUploadButton 
-                    key={view}
-                    type="image" 
-                    label={`Upload ${view}`} 
-                    onUploadSuccess={(url) => handleImageUpdate(view, url)}
-                  />
-                ))}
-              </div>
+              {/* Staff/Manager/Master-only photo uploads & Save/Done controls BELOW photo */}
+              {canManage && (
+                <>
+                  <div className="grid grid-cols-5 gap-1 mt-1 flex-shrink-0">
+                    {views.map(view => (
+                      <MediaUploadButton 
+                        key={view}
+                        type="image" 
+                        label={`Upload ${view}`} 
+                        onUploadSuccess={(url) => handleImageUpdate(view, url)}
+                      />
+                    ))}
+                  </div>
 
-              {/* Save / Cancel Buttons */}
-              <div className="flex flex-col gap-2 mt-2 bg-slate-900 p-3 rounded-xl border border-slate-700">
-                <div className="flex gap-2">
-                  <button 
-                    onClick={hasUnsavedChanges ? handleSaveChanges : handleClose}
-                    disabled={saveStatus === "Saving..." || saveStatus === "Saving image..."}
-                    className={`flex-1 py-2 rounded text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-lg transition-colors text-white ${
-                      saveStatus === "Saving..." || saveStatus === "Saving image..."
-                        ? "bg-slate-700 cursor-wait text-slate-300"
-                        : hasUnsavedChanges
-                        ? "bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 shadow-[0_0_10px_rgba(16,185,129,0.3)]"
-                        : "bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 shadow-[0_0_10px_rgba(99,102,241,0.3)]"
-                    }`}
-                  >
-                    {saveStatus === "Saving..." || saveStatus === "Saving image..." ? (
-                      <>
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        Saving...
-                      </>
-                    ) : hasUnsavedChanges ? (
-                      <>
-                        💾 SAVE CHANGES
-                      </>
-                    ) : (
-                      <>
-                        ✅ DONE & CLOSE
-                      </>
+                  <div className="flex flex-col gap-2 bg-slate-900 p-3 rounded-xl border border-slate-700 flex-shrink-0">
+                    <div className="flex gap-2">
+                      <button 
+                        onClick={hasUnsavedChanges ? handleSaveChanges : handleClose}
+                        disabled={saveStatus === "Saving..." || saveStatus === "Saving image..."}
+                        className={`flex-1 py-2 rounded text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-lg transition-colors text-white cursor-pointer ${
+                          saveStatus === "Saving..." || saveStatus === "Saving image..."
+                            ? "bg-slate-700 cursor-wait text-slate-300"
+                            : hasUnsavedChanges
+                            ? "bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 shadow-[0_0_10px_rgba(16,185,129,0.3)]"
+                            : "bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 shadow-[0_0_10px_rgba(99,102,241,0.3)]"
+                        }`}
+                      >
+                        {saveStatus === "Saving..." || saveStatus === "Saving image..." ? (
+                          <>
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            Saving...
+                          </>
+                        ) : hasUnsavedChanges ? (
+                          <>
+                            💾 SAVE CHANGES
+                          </>
+                        ) : (
+                          <>
+                            ✅ DONE & CLOSE
+                          </>
+                        )}
+                      </button>
+                      <button 
+                        onClick={handleClose}
+                        className="py-2 px-4 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 rounded text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                      >
+                        {hasUnsavedChanges ? "❌ DISCARD" : "❌ CLOSE"}
+                      </button>
+                    </div>
+                    {saveStatus && (
+                      <p className={`text-[10px] font-mono text-center animate-pulse ${saveStatus.includes("✅") ? "text-emerald-400 font-bold" : saveStatus.includes("❌") ? "text-red-400 font-bold" : "text-amber-400"}`}>
+                        {saveStatus}
+                      </p>
                     )}
-                  </button>
-                  <button 
-                    onClick={handleClose}
-                    className="py-2 px-4 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 rounded text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 transition-colors"
-                  >
-                    {hasUnsavedChanges ? "❌ DISCARD" : "❌ CLOSE"}
-                  </button>
-                </div>
-                {saveStatus && (
-                  <p className={`text-[10px] font-mono text-center animate-pulse ${saveStatus.includes("✅") ? "text-emerald-400 font-bold" : saveStatus.includes("❌") ? "text-red-400 font-bold" : "text-amber-400"}`}>
-                    {saveStatus}
-                  </p>
-                )}
-              </div>
+                  </div>
+                </>
+              )}
 
-              <div className="flex flex-col gap-1">
-                <div className="flex justify-between items-start gap-2 mb-1">
-                  <input 
-                    type="text" 
-                    value={selectedProduct.n || ""} 
-                    onChange={(e) => {
-                      setSelectedProduct({ ...selectedProduct, n: e.target.value } as any);
-                      setHasUnsavedChanges(true);
-                      setSaveStatus(null);
-                    }}
-                    placeholder="Product Name"
-                    className="font-black text-base text-[var(--cr)] bg-transparent border-b border-transparent focus:border-slate-700 hover:border-slate-800 focus:outline-none w-full transition-colors pb-1" 
-                  />
+              {/* Title, Price & Specs */}
+              {canManage ? (
+                <div className="flex flex-col gap-1">
+                  <div className="flex justify-between items-start gap-2 mb-1">
+                    <input 
+                      type="text" 
+                      value={selectedProduct.n || ""} 
+                      onChange={(e) => {
+                        setSelectedProduct({ ...selectedProduct, n: e.target.value } as any);
+                        setHasUnsavedChanges(true);
+                        setSaveStatus(null);
+                      }}
+                      placeholder="Product Name"
+                      className="font-black text-base text-[var(--cr)] bg-transparent border-b border-transparent focus:border-slate-700 hover:border-slate-800 focus:outline-none w-full transition-colors pb-1" 
+                    />
+                    <input 
+                      type="text"
+                      value={selectedProduct.price || ""}
+                      onChange={(e) => {
+                        setSelectedProduct({ ...selectedProduct, price: e.target.value } as any);
+                        setHasUnsavedChanges(true);
+                        setSaveStatus(null);
+                      }}
+                      placeholder="Price"
+                      className="text-sm font-mono font-bold text-amber-300 flex-shrink-0 bg-transparent border-b border-transparent focus:border-slate-700 hover:border-slate-800 focus:outline-none w-28 text-right transition-colors pb-1"
+                    />
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <span className="text-[10px] text-slate-400 font-mono">CODE:</span>
+                    <input 
+                      type="text"
+                      value={(selectedProduct as any).pn || ""}
+                      onChange={(e) => {
+                        setSelectedProduct({ ...selectedProduct, pn: e.target.value } as any);
+                        setHasUnsavedChanges(true);
+                        setSaveStatus(null);
+                      }}
+                      placeholder="Product Code"
+                      className={`text-[10px] font-mono bg-transparent border-b border-transparent focus:border-slate-700 hover:border-slate-800 focus:outline-none w-full transition-colors ${isSolarItem ? 'text-[#dc3545]' : 'text-slate-400'}`}
+                    />
+                  </div>
                   <input 
                     type="text"
-                    value={selectedProduct.price || ""}
+                    value={selectedProduct.sp || ""}
                     onChange={(e) => {
-                      setSelectedProduct({ ...selectedProduct, price: e.target.value } as any);
+                      setSelectedProduct({ ...selectedProduct, sp: e.target.value } as any);
                       setHasUnsavedChanges(true);
                       setSaveStatus(null);
                     }}
-                    placeholder="Price"
-                    className="text-xs font-mono font-bold text-[#1a1a2e] flex-shrink-0 bg-transparent border-b border-transparent focus:border-slate-700 hover:border-slate-800 focus:outline-none w-24 text-right transition-colors pb-1"
+                    placeholder="Specs"
+                    className={`text-xs leading-relaxed font-mono bg-transparent border-b border-transparent focus:border-slate-700 hover:border-slate-800 focus:outline-none w-full transition-colors mt-1 pb-1 ${isSolarItem ? 'text-[#dc3545]' : 'text-[var(--mu)]'}`}
                   />
+                  <div className="border-t border-slate-800/80 pt-3 mt-1">
+                    <textarea 
+                      value={selectedProduct.desc || ""}
+                      onChange={(e) => {
+                        setSelectedProduct({ ...selectedProduct, desc: e.target.value } as any);
+                        setHasUnsavedChanges(true);
+                        setSaveStatus(null);
+                      }}
+                      placeholder="Description..."
+                      className={`text-xs leading-relaxed bg-transparent border border-transparent focus:border-slate-700 hover:border-slate-800 focus:outline-none w-full resize-none min-h-[60px] transition-colors p-1 rounded ${isSolarItem ? 'text-[#dc3545]' : 'text-slate-300'}`}
+                    />
+                  </div>
                 </div>
-                <div className="flex items-center gap-1">
-                  <span className="text-[10px] text-slate-500 font-mono">CODE:</span>
-                  <input 
-                    type="text"
-                    value={(selectedProduct as any).pn || ""}
-                    onChange={(e) => {
-                      setSelectedProduct({ ...selectedProduct, pn: e.target.value } as any);
-                      setHasUnsavedChanges(true);
-                      setSaveStatus(null);
-                    }}
-                    placeholder="Product Code"
-                    className={`text-[10px] font-mono bg-transparent border-b border-transparent focus:border-slate-700 hover:border-slate-800 focus:outline-none w-full transition-colors ${isSolarItem ? 'text-[#dc3545]' : 'text-slate-500'}`}
-                  />
+              ) : (
+                <div className="flex flex-col gap-2">
+                  <div className="flex justify-between items-start gap-3">
+                    <h3 className="font-black text-base text-white leading-snug">
+                      {selectedProduct.n}
+                    </h3>
+                    <span className="text-base font-mono font-black text-amber-300 flex-shrink-0">
+                      {formattedDisplayPrice}
+                    </span>
+                  </div>
+                  {(selectedProduct as any).pn && (
+                    <span className="text-[10px] font-mono text-slate-400">
+                      CODE: {(selectedProduct as any).pn}
+                    </span>
+                  )}
+                  {selectedProduct.sp && (
+                    <p className={`text-xs leading-relaxed font-mono ${isSolarItem ? 'text-red-300' : 'text-slate-300'}`}>
+                      {selectedProduct.sp}
+                    </p>
+                  )}
+                  {selectedProduct.desc && (
+                    <p className={`text-xs leading-relaxed border-t border-slate-800/80 pt-2.5 ${isSolarItem ? 'text-red-200' : 'text-slate-200'}`}>
+                      {selectedProduct.desc}
+                    </p>
+                  )}
                 </div>
-                <input 
-                  type="text"
-                  value={selectedProduct.sp || ""}
-                  onChange={(e) => {
-                    setSelectedProduct({ ...selectedProduct, sp: e.target.value } as any);
-                    setHasUnsavedChanges(true);
-                    setSaveStatus(null);
-                  }}
-                  placeholder="Specs"
-                  className={`text-xs leading-relaxed font-mono bg-transparent border-b border-transparent focus:border-slate-700 hover:border-slate-800 focus:outline-none w-full transition-colors mt-1 pb-1 ${isSolarItem ? 'text-[#dc3545]' : 'text-[var(--mu)]'}`}
-                />
-              </div>
+              )}
 
-              <div className="border-t border-slate-800/80 pt-4">
-                <textarea 
-                  value={selectedProduct.desc || ""}
-                  onChange={(e) => {
-                    setSelectedProduct({ ...selectedProduct, desc: e.target.value } as any);
-                    setHasUnsavedChanges(true);
-                    setSaveStatus(null);
-                  }}
-                  placeholder="Description..."
-                  className={`text-xs leading-relaxed bg-transparent border border-transparent focus:border-slate-700 hover:border-slate-800 focus:outline-none w-full resize-none min-h-[60px] transition-colors p-1 rounded ${isSolarItem ? 'text-[#dc3545]' : 'text-slate-300'}`}
-                />
-              </div>
-
-              <div className="border-t border-slate-800/80 pt-3">
-                <span className="text-[10px] text-slate-500 font-mono flex items-center gap-1">
+              <div className="border-t border-slate-800/80 pt-2">
+                <span className="text-[10px] text-slate-400 font-mono flex items-center gap-1">
                   📅 Viewed: {new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })} {new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true })}
                 </span>
               </div>
 
-              <div className="flex gap-2.5 pt-4 mt-auto">
+              <div className="flex flex-wrap gap-2 pt-2 mt-auto">
                 <button
                   onClick={() => {
-                    const text = `Hello HiTech, I would like to make an enquiry about: ${selectedProduct.n} (Price: ${getDisplayPrice(selectedProduct)})`;
+                    const text = `Hello HiTech, I would like to make an enquiry about: ${selectedProduct.n} (Price: ${formattedDisplayPrice})`;
                     window.open(`https://wa.me/${WA_SALES}?text=${encodeURIComponent(text)}`, "_blank");
                   }}
-                  className="flex-1 py-3 bg-[#25D366] hover:bg-[#1da851] text-white rounded-xl text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-lg"
+                  className="flex-1 min-w-[120px] py-3 bg-[#25D366] hover:bg-[#1da851] text-white rounded-xl text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-lg cursor-pointer"
                 >
                   <MessageCircle className="w-4 h-4" /> WhatsApp
                 </button>
                 {selectedProduct.price !== "CALL" && (
                   <button
                     onClick={() => { addToCart(selectedProduct as Product); setSelectedProduct(null); }}
-                    className="flex-1 py-3 bg-[var(--bl)] hover:bg-blue-600 text-white rounded-xl text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-lg"
+                    className="flex-1 min-w-[120px] py-3 bg-[var(--bl)] hover:bg-blue-600 text-white rounded-xl text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-lg cursor-pointer"
                   >
                     <Plus className="w-4 h-4" /> Add to Order
+                  </button>
+                )}
+                {onAskCoop && (
+                  <button
+                    type="button"
+                    onClick={() => onAskCoop(selectedProduct)}
+                    className="w-full py-3 rounded-xl text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-lg cursor-pointer border border-[#1a2a4a] hover:opacity-90 transition-opacity"
+                    style={{ backgroundColor: "#facc15", color: "#0f172a" }}
+                  >
+                    <Building2 className="w-4 h-4 text-black shrink-0" />
+                    <span>Ask my cooperative to pay</span>
                   </button>
                 )}
               </div>
@@ -1002,11 +1111,44 @@ export default function App() {
   // Unified Staff / Manager / Master session (no PIN ever stored)
   const [hitechSession, setHitechSession] = useState<db.HiTechSession | null>(() => db.getHiTechSession());
   const [showQuestionLog, setShowQuestionLog] = useState(false);
+  const [showStaffCoopRequests, setShowStaffCoopRequests] = useState(false);
+
+  // Pay with my Cooperative UI state (no PINs or requests stored in localStorage/sessionStorage)
+  const [publicInviteCode, setPublicInviteCode] = useState<string | null>(() => {
+    if (typeof window === "undefined") return null;
+    const match = window.location.pathname.match(/^\/invite\/([^/?#]+)/i);
+    return match ? decodeURIComponent(match[1]) : null;
+  });
+  const [coopRequestTarget, setCoopRequestTarget] = useState<{
+    id: string;
+    name: string;
+    displayPrice: string;
+  } | null>(null);
+  const [showCheckMyInvite, setShowCheckMyInvite] = useState(false);
+  const [showCoopMyRequest, setShowCoopMyRequest] = useState(false);
+  const [coopMyRequestPrefill, setCoopMyRequestPrefill] = useState("");
+  const [showCoopDesk, setShowCoopDesk] = useState(false);
+
+  const handleOpenCoopRequest = (prod: Product | SolarProduct) => {
+    setCoopRequestTarget({
+      id: String((prod as any).id || (prod as any).pn || prod.n),
+      name: prod.n,
+      displayPrice: getDisplayPrice(prod),
+    });
+  };
+
+  useEffect(() => {
+    if (currentRoom !== "staff" && showStaffCoopRequests) {
+      setShowStaffCoopRequests(false);
+    }
+  }, [currentRoom, showStaffCoopRequests]);
+
   const updateHiTechSession = (next: db.HiTechSession | null) => {
     db.setHiTechSession(next);
     setHitechSession(next);
     if (!next) {
       setShowQuestionLog(false);
+      setShowStaffCoopRequests(false);
     }
   };
   const staffIsLoggedIn = Boolean(
@@ -1035,7 +1177,7 @@ export default function App() {
     setManagerIsLocked(false);
   });
   const [showChangeMyPinModal, setShowChangeMyPinModal] = useState(false);
-  const [activeManagerTab, setActiveManagerTab] = useState<"menu" | "ally" | "tenant" | "people" | "manage-staff" | "sheets" | "store-settings" | "question-log">("menu");
+  const [activeManagerTab, setActiveManagerTab] = useState<"menu" | "ally" | "tenant" | "people" | "cooperatives" | "manage-staff" | "sheets" | "store-settings" | "question-log">("menu");
 
   const [hubAllies, setHubAllies] = useState<HubAlly[]>([]);
   const [hubTenants, setHubTenants] = useState<HubTenant[]>([]);
@@ -1161,14 +1303,14 @@ export default function App() {
 
   // Lock background body scroll whenever tenant space or modal is open to ensure internal scrolling works 100%
   useEffect(() => {
-    if (activeTenantSpace || showTenantDirectory || pendingTenantConfirmation || showAllyDirectory || activeAllyModal || showTenantSelfService || showQuestionLog || lightboxPhotoIndex !== null || orderingProduct !== null || masterEditingPinTenant !== null) {
+    if (activeTenantSpace || showTenantDirectory || pendingTenantConfirmation || showAllyDirectory || activeAllyModal || showTenantSelfService || showQuestionLog || coopRequestTarget !== null || showCheckMyInvite || showCoopMyRequest || showCoopDesk || lightboxPhotoIndex !== null || orderingProduct !== null || masterEditingPinTenant !== null) {
       const origOverflow = document.body.style.overflow;
       document.body.style.overflow = "hidden";
       return () => {
         document.body.style.overflow = origOverflow;
       };
     }
-  }, [activeTenantSpace, showTenantDirectory, pendingTenantConfirmation, showAllyDirectory, activeAllyModal, showTenantSelfService, showQuestionLog, lightboxPhotoIndex, orderingProduct, masterEditingPinTenant]);
+  }, [activeTenantSpace, showTenantDirectory, pendingTenantConfirmation, showAllyDirectory, activeAllyModal, showTenantSelfService, showQuestionLog, coopRequestTarget, showCheckMyInvite, showCoopMyRequest, showCoopDesk, lightboxPhotoIndex, orderingProduct, masterEditingPinTenant]);
 
   const [staffDirectory, setStaffDirectory] = useState([
     { id: "HTD-001", name: "Alice K.", role: "Sales Rep" },
@@ -2014,9 +2156,9 @@ export default function App() {
 
   // Preset Price Calculator
   const getDisplayPrice = (item: Product | SolarProduct) => {
-    if (item.price === "CALL") return "CALL";
-    const numericValue = parseInt(item.price.replace(/[^\d]/g, ""), 10);
-    if (isNaN(numericValue)) return item.price;
+    if (!item.price || item.price.trim().toUpperCase() === "CALL") return "CALL";
+    const numericValue = Math.round(db.parseNairaNumeric(item.price));
+    if (!numericValue) return db.formatNaira(item.price);
 
     let adjustedValue = numericValue;
     if (currentPreset === "PROMO HIGH") {
@@ -3284,6 +3426,20 @@ Issue: ${escDesc}`;
     return "bg-slate-700";
   };
 
+  if (publicInviteCode) {
+    return (
+      <CoopInvitePublicPage
+        inviteCode={publicInviteCode}
+        onExitToStore={() => {
+          if (typeof window !== "undefined") {
+            window.history.replaceState({}, "", "/");
+          }
+          setPublicInviteCode(null);
+        }}
+      />
+    );
+  }
+
   return (
     <>
       <style>{`
@@ -3575,7 +3731,7 @@ Issue: ${escDesc}`;
                   </div>
                 </div>
               )}
-              <div className="mt-3 pt-2.5 border-t border-slate-800 flex justify-between items-center text-[10px]">
+              <div className="mt-3 pt-2.5 border-t border-slate-800 flex flex-wrap justify-between items-center gap-2 text-[10px]">
                 <span className="text-slate-400">Rented space owner?</span>
                 <button
                   onClick={() => {
@@ -3589,17 +3745,48 @@ Issue: ${escDesc}`;
                   <span>→</span>
                 </button>
               </div>
+              <div className="mt-2.5 pt-2.5 border-t border-slate-800 flex flex-wrap justify-between items-center gap-2 text-[10px]">
+                <span className="text-slate-400">Partner cooperative?</span>
+                <button
+                  type="button"
+                  onClick={() => setShowCoopDesk(true)}
+                  className="text-amber-300 hover:text-amber-200 font-bold uppercase tracking-wider flex items-center gap-1 cursor-pointer transition-colors"
+                >
+                  <Building2 className="w-3 h-3 text-amber-300" />
+                  <span>Cooperative Desk</span>
+                  <span>→</span>
+                </button>
+              </div>
             </div>
 
             <p className="text-[9px] text-slate-500 font-mono tracking-wider uppercase text-center mt-2">
               {STORE.addr} · {STORE.phone}
             </p>
-            <button 
-              onClick={() => setShowGuide(true)}
-              className="text-blue-500 text-xs font-bold mt-2 hover:text-blue-400 transition-colors"
-            >
-              ℹ️ How to Use the Hublet
-            </button>
+            <div className="flex flex-wrap items-center justify-center gap-4 mt-2">
+              <button 
+                onClick={() => setShowGuide(true)}
+                className="text-blue-500 text-xs font-bold hover:text-blue-400 transition-colors cursor-pointer"
+              >
+                ℹ️ How to Use the Hublet
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setCoopMyRequestPrefill("");
+                  setShowCoopMyRequest(true);
+                }}
+                className="text-amber-400 text-xs font-bold hover:text-amber-300 transition-colors cursor-pointer underline"
+              >
+                Check my cooperative request
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowCheckMyInvite(true)}
+                className="text-amber-300 text-xs font-bold hover:text-amber-200 transition-colors cursor-pointer underline"
+              >
+                Check my invite
+              </button>
+            </div>
           </div>
         </div>
       ) : (
@@ -3769,7 +3956,7 @@ Issue: ${escDesc}`;
 
                     <div className="flex flex-col gap-4">
                       {(activeCategory === "printers" ? products : displayedProducts).filter(p => p.cat === activeCategory).map((p, index) => (
-                        <ProductCard key={p.id} p={p} index={products.indexOf(p)} onAdd={addToCart} onView={setSelectedProduct} displayPrice={getDisplayPrice(p)} />
+                        <ProductCard key={p.id} p={p} index={products.indexOf(p)} onAdd={addToCart} onView={setSelectedProduct} onAskCoop={handleOpenCoopRequest} displayPrice={getDisplayPrice(p)} />
                       ))}
                     </div>
                   </div>
@@ -3793,7 +3980,7 @@ Issue: ${escDesc}`;
 
                 <div className="flex flex-col gap-4">
                   {displayedProducts.slice(0, 42).map((p, index) => (
-                    <ProductCard key={p.id} p={p} index={products.indexOf(p)} onAdd={addToCart} onView={setSelectedProduct} displayPrice={getDisplayPrice(p)} />
+                    <ProductCard key={p.id} p={p} index={products.indexOf(p)} onAdd={addToCart} onView={setSelectedProduct} onAskCoop={handleOpenCoopRequest} displayPrice={getDisplayPrice(p)} />
                   ))}
                 </div>
               </motion.div>
@@ -3813,7 +4000,7 @@ Issue: ${escDesc}`;
 
                 <div className="flex flex-col gap-4">
                   {displayedProducts.filter(p => p.promo).map((p, index) => (
-                    <ProductCard key={p.id} p={p} index={products.indexOf(p)} onAdd={addToCart} onView={setSelectedProduct} displayPrice={getDisplayPrice(p)} />
+                    <ProductCard key={p.id} p={p} index={products.indexOf(p)} onAdd={addToCart} onView={setSelectedProduct} onAskCoop={handleOpenCoopRequest} displayPrice={getDisplayPrice(p)} />
                   ))}
                 </div>
               </motion.div>
@@ -4856,6 +5043,7 @@ Issue: ${escDesc}`;
                       index={solarProducts.indexOf(p)}
                       onAdd={(mappedP) => addToCart(mappedP)}
                       onView={(mappedP) => setSelectedProduct(p as any)}
+                      onAskCoop={(mappedP) => handleOpenCoopRequest(mappedP)}
                       displayPrice={getDisplayPrice(p as any)}
                     />
                   ))}
@@ -5518,7 +5706,15 @@ Issue: ${escDesc}`;
                           </div>
                         </button>
 
-                        <button onClick={() => setActiveManagerTab("question-log")} className="col-span-2 p-4 bg-[#0f172a] border-2 border-[#dc2626]/70 rounded-xl flex flex-col gap-2 items-center text-center hover:bg-[#16233b] transition-colors cursor-pointer">
+                        <button onClick={() => setActiveManagerTab("cooperatives")} className="p-4 bg-[var(--dk2)] border border-[var(--border)] rounded-xl flex flex-col gap-2 items-center text-center hover:bg-slate-800 transition-colors cursor-pointer">
+                          <Building2 className="w-6 h-6 text-amber-400" />
+                          <div>
+                            <h4 className="font-bold text-[11px] text-white uppercase">Cooperatives</h4>
+                            <p className="text-[9px] text-[var(--mu)] mt-0.5">Verify Coops &amp; Percentages</p>
+                          </div>
+                        </button>
+
+                        <button onClick={() => setActiveManagerTab("question-log")} className="p-4 bg-[#0f172a] border-2 border-[#dc2626]/70 rounded-xl flex flex-col gap-2 items-center text-center hover:bg-[#16233b] transition-colors cursor-pointer">
                           <ClipboardList className="w-6 h-6 text-[#dc2626]" />
                           <div>
                             <h4 className="font-bold text-[11px] text-white uppercase">Question Log Review</h4>
@@ -5987,6 +6183,10 @@ Issue: ${escDesc}`;
                       <ManagerPeopleSection session={hitechSession} onBack={() => setActiveManagerTab("menu")} />
                     )}
 
+                    {activeManagerTab === "cooperatives" && hitechSession && (
+                      <ManagerCooperativesSection session={hitechSession} onBack={() => setActiveManagerTab("menu")} />
+                    )}
+
                     {activeManagerTab === "question-log" && hitechSession && (
                       <ManagerQuestionLogReview session={hitechSession} onBack={() => setActiveManagerTab("menu")} />
                     )}
@@ -6291,6 +6491,26 @@ Issue: ${escDesc}`;
                       <ClipboardList className="w-5 h-5 text-white shrink-0" />
                       <span>Customer Question Log</span>
                     </button>
+
+                    {/* Cooperative Requests Button */}
+                    <button
+                      type="button"
+                      onClick={() => setShowStaffCoopRequests((prev) => !prev)}
+                      className="w-full py-3 px-4 rounded-xl bg-amber-400 hover:bg-amber-300 border-2 border-[#1a2a4a] text-black font-black text-sm uppercase tracking-wider flex items-center justify-center gap-2.5 shadow-md cursor-pointer transition-colors"
+                      style={{ backgroundColor: "#facc15", color: "#0f172a" }}
+                    >
+                      <Building2 className="w-5 h-5 text-black shrink-0" />
+                      <span>
+                        {showStaffCoopRequests ? "Close Cooperative requests" : "Cooperative requests"}
+                      </span>
+                    </button>
+
+                    {showStaffCoopRequests && hitechSession && (
+                      <StaffCoopRequestsSection
+                        session={hitechSession}
+                        onBack={() => setShowStaffCoopRequests(false)}
+                      />
+                    )}
 
                     {/* Dynamic Preset Switch */}
                     <div className="p-4 bg-[var(--dk2)] rounded-xl border border-[var(--border)]">
@@ -7287,6 +7507,39 @@ Issue: ${escDesc}`;
               </motion.div>
             )}
 
+            {/* Storefront Footer Links */}
+            <footer className="mt-6 pt-4 border-t border-slate-300/70 flex flex-wrap items-center justify-center gap-4 text-center pb-4">
+              <button
+                type="button"
+                onClick={() => {
+                  setCoopMyRequestPrefill("");
+                  setShowCoopMyRequest(true);
+                }}
+                className="px-3.5 py-2 rounded-lg bg-[#1a2a4a] hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-sm transition-colors"
+              >
+                <Building2 className="w-3.5 h-3.5 text-amber-300" />
+                <span>Check my cooperative request</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowCheckMyInvite(true)}
+                className="px-3.5 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 border border-[#1a2a4a] text-black text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-sm transition-colors"
+                style={{ backgroundColor: "#facc15", color: "#0f172a" }}
+              >
+                <Search className="w-3.5 h-3.5 text-black" />
+                <span>Check my invite</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowCoopDesk(true)}
+                className="px-3.5 py-2 rounded-lg bg-white hover:bg-slate-100 border border-[#1a2a4a] text-black text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-sm transition-colors"
+                style={{ backgroundColor: "#ffffff", color: "#0f172a" }}
+              >
+                <Lock className="w-3.5 h-3.5 text-black" />
+                <span>Cooperative Desk</span>
+              </button>
+            </footer>
+
           </main>
 
           {/* Floating Action Stack */}
@@ -7605,6 +7858,8 @@ Issue: ${escDesc}`;
         setSolarProducts={setSolarProducts}
         getDisplayPrice={getDisplayPrice}
         addToCart={addToCart}
+        onAskCoop={handleOpenCoopRequest}
+        canManage={staffIsLoggedIn}
         WA_SALES={WA_SALES}
       />
 
@@ -8938,6 +9193,34 @@ Issue: ${escDesc}`;
           person={hitechSession}
           onBack={() => setShowQuestionLog(false)}
         />
+      )}
+
+      {(coopRequestTarget || showCheckMyInvite) && (
+        <CoopRequestModal
+          product={coopRequestTarget}
+          initialMode={coopRequestTarget ? "request" : "check_invite"}
+          onClose={() => {
+            setCoopRequestTarget(null);
+            setShowCheckMyInvite(false);
+          }}
+          onOpenMyRequest={(prefill) => {
+            setCoopRequestTarget(null);
+            setShowCheckMyInvite(false);
+            setCoopMyRequestPrefill(prefill || "");
+            setShowCoopMyRequest(true);
+          }}
+        />
+      )}
+
+      {showCoopMyRequest && (
+        <CoopMyRequestModal
+          initialRequestNo={coopMyRequestPrefill}
+          onClose={() => setShowCoopMyRequest(false)}
+        />
+      )}
+
+      {showCoopDesk && (
+        <CooperativeDesk onClose={() => setShowCoopDesk(false)} />
       )}
 
       <AdminReAuthDialog

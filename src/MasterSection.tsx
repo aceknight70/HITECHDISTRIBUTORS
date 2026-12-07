@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from "react";
-import { Clock, Users, Target, Shield, X, Settings, RefreshCw, Database, Store, DollarSign, Bell, CheckCircle, Plus, Trash2, Edit2, Key, LogOut } from "lucide-react";
+import { Clock, Users, Target, Shield, X, Settings, RefreshCw, Database, Store, DollarSign, Bell, CheckCircle, Plus, Trash2, Edit2, Key, LogOut, Building2, CreditCard } from "lucide-react";
 import * as db from "./lib/supabase";
 import ChangeMyPinModal from "./components/ChangeMyPinModal";
 import AdminReAuthDialog from "./components/AdminReAuthDialog";
 import LockoutCountdownBanner, { useLockoutRemainingSeconds } from "./components/LockoutCountdownBanner";
+import { MasterCoopApplicationsSection, MasterPaySettingsSection } from "./components/MasterCoopPortal";
 
 interface MasterSectionProps {
   session?: db.HiTechSession | null;
@@ -40,7 +41,7 @@ export default function MasterSection({ session, onSessionChange }: MasterSectio
   const [tenantPinError, setTenantPinError] = useState("");
   const [pendingTenantPinSet, setPendingTenantPinSet] = useState<{ referralCode: string; tenantName: string; newPin: string } | null>(null);
 
-  const [activeTab, setActiveTab] = useState<"engines" | "timeline" | "targets" | "staff" | "tenants">("engines");
+  const [activeTab, setActiveTab] = useState<"engines" | "timeline" | "targets" | "staff" | "tenants" | "coop-apps" | "pay-settings">("engines");
 
   // State
   const [timeline, setTimeline] = useState<any[]>([]);
@@ -372,6 +373,8 @@ export default function MasterSection({ session, onSessionChange }: MasterSectio
         {[
           { id: "engines", label: "7 Engines", icon: <Settings className="w-3.5 h-3.5" /> },
           { id: "tenants", label: "HubTenant & Ledgers", icon: <Store className="w-3.5 h-3.5" /> },
+          { id: "coop-apps", label: "Cooperative applications", icon: <Building2 className="w-3.5 h-3.5" /> },
+          { id: "pay-settings", label: "HiTech payment details", icon: <CreditCard className="w-3.5 h-3.5" /> },
           { id: "timeline", label: "Timeline", icon: <Clock className="w-3.5 h-3.5" /> },
           { id: "targets", label: "Targets", icon: <Target className="w-3.5 h-3.5" /> },
           { id: "staff", label: "Staff Eval", icon: <Users className="w-3.5 h-3.5" /> },
@@ -1122,6 +1125,16 @@ export default function MasterSection({ session, onSessionChange }: MasterSectio
               )}
             </div>
           </div>
+        )}
+
+        {/* COOPERATIVE APPLICATIONS (MASTER ONLY) */}
+        {activeTab === "coop-apps" && activeSession && (
+          <MasterCoopApplicationsSection session={activeSession} />
+        )}
+
+        {/* HITECH PAYMENT DETAILS (MASTER ONLY) */}
+        {activeTab === "pay-settings" && activeSession && (
+          <MasterPaySettingsSection session={activeSession} />
         )}
       </div>
 
