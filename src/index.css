@@ -135,17 +135,7 @@ nav.navbar {
 
 /* Faint/Grey text overrides */
 
-/* 1. Define pure text colors for dark backgrounds */
-.bg-slate-800, .bg-slate-900, .bg-slate-950, .bg-black, .bg-\[\#1a2a4a\], .bg-\[\#0a0f1c\], .bg-\[var\(--bl\)\], .bg-\[var\(--bl2\)\] {
-    color: #ffffff !important;
-}
-
-/* 2. Define pure text colors for light backgrounds */
-body, .bg-white, .bg-slate-50, .bg-slate-100, .bg-slate-200, .bg-red-50, .bg-amber-50, .bg-blue-50, .bg-emerald-50, .bg-\[\#ffffff\], .bg-\[var\(--dk\)\], .bg-\[var\(--dk2\)\], .bg-\[var\(--dk3\)\] {
-    color: #1a1a2e !important;
-}
-
-/* 3. Strip faint/grey text colors so they dynamically inherit the pure background text color */
+/* 1. Strip faint/grey text colors BEFORE background text rules so they inherit from their nearest light/dark container */
 [class*="text-slate-"],
 [class*="text-gray-"],
 [class*="text-\[\#555555\]"],
@@ -156,6 +146,33 @@ body, .bg-white, .bg-slate-50, .bg-slate-100, .bg-slate-200, .bg-red-50, .bg-amb
 [class*="text-black\/"],
 [class*="text-white\/"] {
     color: inherit !important;
+}
+
+/* 2. Define pure text colors for light backgrounds */
+body, .bg-white, .bg-slate-50, .bg-slate-100, .bg-slate-200, .bg-red-50, .bg-amber-50, .bg-blue-50, .bg-emerald-50, .bg-\[\#ffffff\], .bg-\[var\(--dk\)\], .bg-\[var\(--dk2\)\], .bg-\[var\(--dk3\)\] {
+    color: #1a1a2e !important;
+}
+
+/* 3. Define pure text colors for dark backgrounds (wins over text-slate-* on the same element) */
+.bg-slate-700, .bg-slate-800, .bg-slate-900, .bg-slate-950, .bg-black,
+.bg-slate-900\/95, .bg-slate-900\/90, .bg-slate-900\/85, .bg-slate-900\/80, .bg-slate-900\/70, .bg-slate-900\/60, .bg-slate-900\/50, .bg-slate-900\/40,
+.bg-slate-950\/95, .bg-slate-950\/90, .bg-slate-950\/85, .bg-slate-950\/80, .bg-slate-950\/70, .bg-slate-950\/60, .bg-slate-950\/50, .bg-slate-950\/40,
+.bg-slate-800\/90, .bg-slate-800\/80, .bg-slate-800\/60, .bg-slate-800\/40,
+.bg-black\/90, .bg-black\/85, .bg-black\/80, .bg-black\/60,
+.from-slate-900, .from-slate-950,
+.bg-\[\#1a2a4a\], .bg-\[\#0a0f1c\], .bg-\[\#0f172a\], .bg-\[\#16233b\], .bg-\[\#1e293b\], .bg-\[\#1a1a2e\],
+.bg-\[var\(--bl\)\], .bg-\[var\(--bl2\)\],
+.bg-purple-950, .bg-purple-900, .bg-purple-800, .bg-purple-700, .bg-purple-600,
+.bg-emerald-950, .bg-emerald-900, .bg-emerald-800, .bg-emerald-700, .bg-emerald-600,
+.bg-red-950, .bg-red-900, .bg-red-800, .bg-red-700, .bg-red-600,
+.bg-amber-950, .bg-amber-900, .bg-amber-800, .bg-amber-700, .bg-amber-600,
+.bg-blue-950, .bg-blue-900, .bg-blue-800, .bg-blue-700, .bg-blue-600,
+.bg-purple-950\/90, .bg-purple-950\/80, .bg-purple-950\/60, .bg-purple-950\/50, .bg-purple-950\/40,
+.bg-emerald-950\/90, .bg-emerald-950\/80, .bg-emerald-950\/60, .bg-emerald-950\/50, .bg-emerald-950\/40,
+.bg-red-950\/90, .bg-red-950\/80, .bg-red-950\/70, .bg-red-950\/60, .bg-red-950\/50, .bg-red-950\/40,
+.bg-amber-950\/90, .bg-amber-950\/80, .bg-amber-950\/60, .bg-amber-950\/50, .bg-amber-950\/40,
+.bg-blue-950\/90, .bg-blue-950\/80, .bg-blue-950\/40 {
+    color: #ffffff !important;
 }
 
 /* 4. Restore intended colored text */
@@ -182,7 +199,7 @@ body, .bg-white, .bg-slate-50, .bg-slate-100, .bg-slate-200, .bg-red-50, .bg-amb
 
 /* 6. Form inputs contrast rules:
    - White-background input fields MUST have dark black text (#0f172a) so typing is clearly visible.
-   - Dark background inputs keep white text.
+   - Dark background inputs & selects keep white text.
    - Both rules hold simultaneously.
 */
 input, textarea, select {
@@ -204,9 +221,20 @@ input.bg-slate-900, input[class*="bg-slate-900"],
 textarea.bg-slate-950, textarea[class*="bg-slate-950"],
 textarea.bg-slate-900, textarea[class*="bg-slate-900"],
 select.bg-slate-950, select[class*="bg-slate-950"],
-select.bg-slate-900, select[class*="bg-slate-900"] {
+select.bg-slate-900, select[class*="bg-slate-900"],
+select[class*="bg-slate-8"],
+select[class*="bg-emerald-950"],
+select[class*="bg-blue-950"],
+select[class*="bg-orange-950"],
+select[class*="bg-purple-950"] {
   color: #ffffff !important;
   background-color: #020617 !important;
+}
+
+.bg-slate-800 input.bg-transparent,
+.bg-slate-900 input.bg-transparent,
+.bg-slate-950 input.bg-transparent {
+  color: #ffffff !important;
 }
 
 /* Make prices extra bold */

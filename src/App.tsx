@@ -78,6 +78,8 @@ import CooperativeDesk from "./components/CooperativeDesk";
 import StaffCoopRequestsSection from "./components/StaffCoopRequestsSection";
 import ManagerCooperativesSection from "./components/ManagerCooperativesSection";
 import CoopInvitePublicPage from "./components/CoopInvitePublicPage";
+import StorefrontEnquirySection from "./components/StorefrontEnquirySection";
+import StorefrontEnquirySettingsCard from "./components/StorefrontEnquirySettingsCard";
 import { supabase, base64ToBlob, uploadToSupabaseStorage, fetchHubAllies, saveHubAlly, deleteHubAlly, fetchHubTenants, saveHubTenant, deleteHubTenant, logAllyReferral, logTenantTraffic, findMatchingTenant, HubAlly, HubTenant, HubTenantProduct, HubTenantCommission, HubTenantOrder, MasterTenantNotification } from "./lib/supabase";
 import * as db from "./lib/supabase";
 import { PRODUCTS as initialProducts, SOLAR_PRODUCTS as initialSolarProducts, CATEGORIES, SOLAR_CATEGORIES, Product, SolarProduct, DEFAULT_CSV_DATA } from "./data/catalog";
@@ -1182,6 +1184,11 @@ export default function App() {
   const [hubAllies, setHubAllies] = useState<HubAlly[]>([]);
   const [hubTenants, setHubTenants] = useState<HubTenant[]>([]);
   const [activeTenantSpace, setActiveTenantSpace] = useState<HubTenant | null>(null);
+  const [hitechContactWhatsapp, setHitechContactWhatsapp] = useState<string>(db.HITECH_CONTACT_FALLBACK_WHATSAPP);
+  const [hitechContactNotice, setHitechContactNotice] = useState<string | null>(null);
+  const [storefrontEnquiryWhatsapp, setStorefrontEnquiryWhatsapp] = useState<string>(db.STOREFRONT_ENQUIRY_FALLBACK_WHATSAPP);
+  const [storefrontEnquiryLoaded, setStorefrontEnquiryLoaded] = useState<boolean>(false);
+  const [storefrontEnquiryNotice, setStorefrontEnquiryNotice] = useState<string | null>(null);
   const [activeAllyModal, setActiveAllyModal] = useState<HubAlly | null>(null);
   const [showAllyDirectory, setShowAllyDirectory] = useState(false);
   const [showTenantDirectory, setShowTenantDirectory] = useState(false);
@@ -2026,6 +2033,43 @@ export default function App() {
         });
     }
   }, [activeTenantSpace]);
+
+  useEffect(() => {
+    if (!activeTenantSpace?.id) {
+      setHitechContactNotice(null);
+      setStorefrontEnquiryNotice(null);
+      setStorefrontEnquiryLoaded(false);
+      return;
+    }
+    let cancelled = false;
+    setStorefrontEnquiryLoaded(false);
+    setStorefrontEnquiryNotice(null);
+
+    db.hitechGetContactWhatsapp().then((res) => {
+      if (cancelled) return;
+      setHitechContactWhatsapp(res.number || db.HITECH_CONTACT_FALLBACK_WHATSAPP);
+      setHitechContactNotice(
+        res.usedFallback
+          ? res.message || `Could not load HiTech contact WhatsApp number; using fallback (${db.HITECH_CONTACT_FALLBACK_WHATSAPP}).`
+          : null
+      );
+    });
+
+    db.hitechGetEnquiryWhatsapp().then((res) => {
+      if (cancelled) return;
+      setStorefrontEnquiryWhatsapp(res.number || db.STOREFRONT_ENQUIRY_FALLBACK_WHATSAPP);
+      setStorefrontEnquiryLoaded(true);
+      setStorefrontEnquiryNotice(
+        res.usedFallback
+          ? res.message || `Using fallback enquiry WhatsApp number (${db.STOREFRONT_ENQUIRY_FALLBACK_WHATSAPP}).`
+          : null
+      );
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTenantSpace?.id]);
 
   useEffect(() => {
     if (selectedTenantForProducts) {
@@ -6528,6 +6572,8 @@ Issue: ${escDesc}`;
                             className="bg-slate-950 border border-slate-800 text-xs text-[var(--cr)] rounded-lg p-2 outline-none font-mono"
                           />
                         </div>
+
+                        <StorefrontEnquirySettingsCard />
                       </div>
                     )}
 
@@ -6839,7 +6885,7 @@ Issue: ${escDesc}`;
                           <button
                             key={preset}
                             onClick={() => { setCurrentPreset(preset as any); }}
-                            className={`py-2 px-3 text-xs text-left rounded-lg font-mono border ${currentPreset === preset ? "bg-[var(--yl)] text-slate-950 border-amber-500 font-bold" : "bg-slate-950 text-slate-400 border-slate-800"}`}
+                            className={`py-2 px-3 text-xs text-left rounded-lg font-mono border ${currentPreset === preset ? "bg-[var(--yl)] text-white border-amber-500 font-bold" : "bg-slate-950 text-white border-slate-800"}`}
                           >
                             {preset}
                           </button>
@@ -8268,7 +8314,6 @@ Issue: ${escDesc}`;
       {pendingTenantConfirmation && (() => {
         const confirmTenant = pendingTenantConfirmation.tenant;
         const confirmPhotos = db.getVisitorGalleryPhotos(confirmTenant);
-        const confirmNoPrice = db.isNoPriceTenant(confirmTenant);
         return (
         <div className="fixed inset-0 z-[2500] flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-in fade-in duration-200">
           <div className="bg-slate-900 border-2 border-emerald-500/40 rounded-2xl w-full max-w-md overflow-hidden shadow-[0_0_35px_rgba(16,185,129,0.25)] flex flex-col">
@@ -8322,10 +8367,8 @@ Issue: ${escDesc}`;
                 <p className="text-base font-bold text-white text-center tracking-wide mb-1">
                   Is this who you want to buy from?
                 </p>
-                <p className="text-xs text-white/90 text-center leading-relaxed">
-                  {confirmNoPrice
-                    ? "Confirm to enter this storefront, browse available items, and ask HiTech for current pricing and availability via WhatsApp."
-                    : "Confirm to enter this merchant's dedicated storefront with their exclusive products, pricing, and direct WhatsApp contact."}
+                <p className="text-xs text-white text-center leading-relaxed" style={{ color: "#ffffff" }}>
+                  Confirm to enter this storefront, browse available items, and ask HiTech for current pricing and availability via WhatsApp.
                 </p>
                 {confirmTenant.description && (
                   <div className="mt-3 pt-3 border-t border-slate-800/80 text-xs text-white line-clamp-3 italic">
@@ -8365,10 +8408,31 @@ Issue: ${escDesc}`;
 
       {/* FULL-SCREEN STANDALONE TENANT MINI-SPACE */}
       {activeTenantSpace && (() => {
-        const isNoPrice = db.isNoPriceTenant(activeTenantSpace);
         const isCustomOnly = db.isCustomGalleryOnlyTenant(activeTenantSpace);
         const visitorPhotos = db.getVisitorGalleryPhotos(activeTenantSpace);
-        const inquiryWaDigits = db.getTenantInquiryWhatsApp(activeTenantSpace);
+        const hitechContactWaDigits = db.formatWhatsAppDigits(
+          hitechContactWhatsapp || db.HITECH_CONTACT_FALLBACK_WHATSAPP
+        );
+        const storefrontEnquiryWaDigits = db.formatWhatsAppDigits(
+          storefrontEnquiryWhatsapp || db.STOREFRONT_ENQUIRY_FALLBACK_WHATSAPP
+        );
+        const storefrontEnquiryMessage = `Good day. I would like to know about a digital storefront for my business, preferably with an affiliate marketing system. Referral code: ${activeTenantSpace.referral_code}`;
+        const tenantFirstName =
+          (activeTenantSpace.contact_info?.owner_name || activeTenantSpace.tenant_name || "")
+            .trim()
+            .split(/\s+/)[0] || activeTenantSpace.tenant_name;
+        const tenantOwnWaDigits = db.formatWhatsAppDigits(activeTenantSpace.contact_info?.whatsapp);
+        const tenantDisplayPhone = (() => {
+          const raw = String(activeTenantSpace.contact_info?.whatsapp || "").trim();
+          if (!raw) return "";
+          const digits = raw.replace(/\D/g, "");
+          const local = digits.startsWith("234") && digits.length === 13 ? "0" + digits.slice(3) : digits;
+          if (local.length === 11 && local.startsWith("0")) {
+            return `${local.slice(0, 4)} ${local.slice(4, 7)} ${local.slice(7)}`;
+          }
+          return raw;
+        })();
+        const tenantDirectMessage = `Hello ${tenantFirstName}, I saw your store on HiTech and I would like to ask you something.`;
         const isAdminViewer = Boolean(hitechSession && ["master", "manager"].includes((hitechSession.role || "").toLowerCase()));
         const uniqueCategories = Array.from(new Set(currentTenantProducts.map(p => (p.category || "").trim()).filter(Boolean)));
         const visibleTenantProducts = activeTenantCategoryFilter === "All"
@@ -8377,7 +8441,7 @@ Issue: ${escDesc}`;
 
         return (
         <div 
-          className="fixed inset-0 z-[2300] w-full h-[100dvh] max-h-[100dvh] overflow-y-scroll overscroll-contain bg-slate-950 text-slate-100 flex flex-col font-sans select-text scroll-smooth touch-auto"
+          className="fixed inset-0 z-[2300] w-full h-[100dvh] max-h-[100dvh] overflow-y-scroll overscroll-contain bg-slate-950 text-white flex flex-col font-sans select-text scroll-smooth touch-auto"
           style={{ WebkitOverflowScrolling: "touch" }}
         >
           {/* Standalone Brand Navigation Header */}
@@ -8553,16 +8617,14 @@ Issue: ${escDesc}`;
           </header>
 
           {/* Main Scrollable Content */}
-          <main className="w-full max-w-4xl mx-auto px-4 py-6 flex flex-col gap-8 pb-48 flex-grow">
+          <main className="w-full max-w-4xl mx-auto px-4 py-6 flex flex-col gap-8 pb-40 flex-grow">
             
             {/* Storefront Notification & Quick Navigation */}
             <div className="flex items-center justify-between bg-slate-900/90 border border-blue-900/60 rounded-xl px-4 py-2.5 shadow-sm">
-              <span className="text-xs font-black flex items-center gap-1.5 text-biro-blue" style={{ color: "#0052cc" }}>
-                <Store className="w-4 h-4 flex-shrink-0" style={{ color: "#0052cc" }} />
-                <span style={{ color: "#0052cc" }}>
-                  {isNoPrice
-                    ? `Browsing ${activeTenantSpace.tenant_name} Storefront`
-                    : `Locate her in ${activeTenantSpace.tenant_name} Dedicated Storefront`}
+              <span className="text-xs font-black flex items-center gap-1.5 text-white" style={{ color: "#ffffff" }}>
+                <Store className="w-4 h-4 flex-shrink-0 text-emerald-400" />
+                <span className="text-white" style={{ color: "#ffffff" }}>
+                  Browsing {activeTenantSpace.tenant_name} Storefront
                 </span>
               </span>
               <button
@@ -8570,15 +8632,15 @@ Issue: ${escDesc}`;
                   const el = document.getElementById("tenant-products-section");
                   if (el) el.scrollIntoView({ behavior: "smooth" });
                 }}
-                className="text-[11px] font-black flex items-center gap-1 bg-blue-950/90 border border-blue-600/80 px-3 py-1 rounded-lg cursor-pointer transition-colors shadow-sm hover:bg-blue-900/90"
-                style={{ color: "#0052cc" }}
+                className="text-[11px] font-black flex items-center gap-1 bg-blue-950/90 border border-blue-600/80 px-3 py-1 rounded-lg cursor-pointer transition-colors shadow-sm hover:bg-blue-900/90 text-white"
+                style={{ color: "#ffffff" }}
               >
-                <span style={{ color: "#0052cc" }}>Jump to Products</span>
-                <span style={{ color: "#0052cc" }}>↓</span>
+                <span className="text-white" style={{ color: "#ffffff" }}>Jump to Products</span>
+                <span className="text-white" style={{ color: "#ffffff" }}>↓</span>
               </button>
             </div>
 
-            {/* Merchant Bio / Occupant Hero Card */}
+            {/* 1. Tenant Name & Business Introduction */}
             <section className="bg-gradient-to-br from-slate-900 to-slate-950 border border-slate-800 rounded-2xl p-5 sm:p-6 shadow-xl relative">
               <div className="flex flex-col md:flex-row gap-6 items-start">
                 {/* Photo or Logo */}
@@ -8595,36 +8657,36 @@ Issue: ${escDesc}`;
                 </div>
 
                 {/* Details */}
-                <div className="flex-1 flex flex-col gap-3">
+                <div className="flex-1 flex flex-col gap-3 w-full">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-[10px] uppercase font-bold tracking-widest bg-emerald-950/80 text-white border border-emerald-500/60 px-2.5 py-1 rounded-md shadow-sm">
+                    <span className="text-[10px] uppercase font-bold tracking-widest bg-emerald-950/80 text-white border border-emerald-500/60 px-2.5 py-1 rounded-md shadow-sm" style={{ color: "#ffffff" }}>
                       {activeTenantSpace.category}
                     </span>
-                    <span className="text-[10px] font-mono text-white bg-slate-900 border border-slate-700 px-2 py-1 rounded shadow-sm">
+                    <span className="text-[10px] font-mono text-white bg-slate-900 border border-slate-700 px-2 py-1 rounded shadow-sm" style={{ color: "#ffffff" }}>
                       Promo Code: <strong className="text-white font-black">{activeTenantSpace.referral_code}</strong>
                     </span>
                   </div>
 
-                  <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
+                  <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight" style={{ color: "#ffffff" }}>
                     {activeTenantSpace.tenant_name}
                   </h2>
 
                   {(activeTenantSpace.contact_info?.owner_name || activeTenantSpace.contact_info?.location || activeTenantSpace.contact_info?.facebook) && (
-                    <div className="flex flex-wrap gap-2 text-[11px] text-slate-300">
+                    <div className="flex flex-wrap gap-2 text-[11px] text-white">
                       {activeTenantSpace.contact_info?.owner_name && (
-                        <span className="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 flex items-center gap-1.5">
+                        <span className="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 text-white flex items-center gap-1.5" style={{ color: "#ffffff" }}>
                           <User className="w-3.5 h-3.5 text-emerald-400" />
                           <span>Owner: <strong className="text-white">{activeTenantSpace.contact_info.owner_name}</strong></span>
                         </span>
                       )}
                       {activeTenantSpace.contact_info?.location && (
-                        <span className="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 flex items-center gap-1.5">
+                        <span className="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 text-white flex items-center gap-1.5" style={{ color: "#ffffff" }}>
                           <MapPin className="w-3.5 h-3.5 text-emerald-400" />
                           <span>{activeTenantSpace.contact_info.location}</span>
                         </span>
                       )}
                       {activeTenantSpace.contact_info?.facebook && (
-                        <span className="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 flex items-center gap-1.5">
+                        <span className="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 text-white flex items-center gap-1.5" style={{ color: "#ffffff" }}>
                           <Facebook className="w-3.5 h-3.5 text-blue-400" />
                           <span>{activeTenantSpace.contact_info.facebook}</span>
                         </span>
@@ -8632,122 +8694,79 @@ Issue: ${escDesc}`;
                     </div>
                   )}
 
-                  <div className="text-xs sm:text-sm text-white leading-relaxed bg-slate-950/80 p-4 rounded-xl border border-slate-800 shadow-inner">
-                    <h4 className="text-xs font-black uppercase tracking-widest text-white mb-2 flex items-center gap-1.5">
+                  <div className="text-xs sm:text-sm text-white leading-relaxed bg-slate-950/80 p-4 rounded-xl border border-slate-800 shadow-inner" style={{ color: "#ffffff" }}>
+                    <h4 className="text-xs font-black uppercase tracking-widest text-white mb-2 flex items-center gap-1.5" style={{ color: "#ffffff" }}>
                       <Store className="w-3.5 h-3.5 text-white" />
                       <span>About This Merchant</span>
                     </h4>
-                    <p className="text-white text-xs sm:text-sm leading-relaxed font-normal">{activeTenantSpace.description}</p>
-                  </div>
-
-                  {/* Contact Badges & Buttons */}
-                  <div className="flex flex-wrap gap-2.5 pt-2">
-                    {isNoPrice ? (
-                      inquiryWaDigits && (
-                        <a
-                          href={`https://wa.me/${inquiryWaDigits}?text=${encodeURIComponent(`Good day HiTech. I am browsing ${activeTenantSpace.tenant_name}. Please send me current prices and availability. Referral code: ${activeTenantSpace.referral_code}`)}`}
-                          target="_blank"
-                          rel="noreferrer"
-                          onClick={() => {
-                            rememberEnteredTenant(activeTenantSpace);
-                            setInvoiceTenantCode(activeTenantSpace.referral_code);
-                          }}
-                          className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold uppercase tracking-wider flex items-center gap-2 shadow-lg shadow-emerald-950/40 transition-colors cursor-pointer"
-                        >
-                          <MessageSquare className="w-4 h-4 text-white" />
-                          <span className="text-white font-bold">Ask HiTech on WhatsApp</span>
-                        </a>
-                      )
-                    ) : (
-                      <>
-                        {activeTenantSpace.contact_info?.whatsapp && (
-                          <a 
-                            href={`https://wa.me/${activeTenantSpace.contact_info.whatsapp.replace(/\D/g, '')}?text=${encodeURIComponent(`Hello ${activeTenantSpace.tenant_name}, I'm browsing your storefront on HiTech Distributors.`)}`}
-                            target="_blank" 
-                            rel="noreferrer"
-                            className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold uppercase tracking-wider flex items-center gap-2 shadow-lg shadow-emerald-950/40 transition-colors cursor-pointer"
-                          >
-                            <MessageSquare className="w-4 h-4 text-white" />
-                            <span className="text-white font-bold">Chat on WhatsApp</span>
-                          </a>
-                        )}
-                        {activeTenantSpace.contact_info?.phone && (
-                          <a 
-                            href={`tel:${activeTenantSpace.contact_info.phone}`}
-                            className="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold uppercase tracking-wider flex items-center gap-2 border border-slate-700 transition-colors cursor-pointer shadow-sm"
-                          >
-                            <Phone className="w-3.5 h-3.5 text-white" />
-                            <span className="text-white font-bold">Call {activeTenantSpace.contact_info.phone}</span>
-                          </a>
-                        )}
-                        {activeTenantSpace.contact_info?.email && (
-                          <a 
-                            href={`mailto:${activeTenantSpace.contact_info.email}?subject=${encodeURIComponent(`Inquiry from HiTech Storefront - ${activeTenantSpace.tenant_name}`)}`}
-                            className="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold uppercase tracking-wider flex items-center gap-2 border border-slate-700 transition-colors cursor-pointer shadow-sm"
-                          >
-                            <Mail className="w-3.5 h-3.5 text-white" />
-                            <span className="text-white font-bold">Email</span>
-                          </a>
-                        )}
-                      </>
-                    )}
+                    <p className="text-white text-xs sm:text-sm leading-relaxed font-normal" style={{ color: "#ffffff" }}>{activeTenantSpace.description}</p>
                   </div>
                 </div>
               </div>
-
-              {/* Photo Gallery: uploaded photos only for custom-gallery tenants, 30 slots for legacy tenants */}
-              {visitorPhotos.length > 0 && (
-                <div className="mt-6 pt-5 border-t border-slate-800">
-                  <div className="flex items-center justify-between mb-3">
-                    <h4 className="text-xs font-black uppercase tracking-widest text-white flex items-center gap-1.5">
-                      <Camera className="w-4 h-4 text-white" />
-                      <span className="text-white">
-                        {isCustomOnly ? "Merchant Showcase Gallery" : "30-Slot Merchant Showcase Gallery"}
-                      </span>
-                    </h4>
-                    <span className="text-[10px] font-mono font-bold text-white bg-slate-900 border border-slate-700 px-2.5 py-0.5 rounded shadow-sm">
-                      {isCustomOnly ? `${visitorPhotos.length} Uploaded Photo${visitorPhotos.length === 1 ? "" : "s"}` : `${visitorPhotos.length} Photo Slots Available`}
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 gap-2">
-                    {visitorPhotos.map((url, idx) => (
-                      <div
-                        key={idx}
-                        onClick={() => setLightboxPhotoIndex(idx)}
-                        className="group relative aspect-square rounded-lg overflow-hidden border border-slate-800 bg-slate-950 cursor-pointer hover:border-emerald-500/80 transition-all hover:shadow-[0_0_10px_rgba(16,185,129,0.3)] flex items-center justify-center"
-                        title={isCustomOnly ? `Click to view photo ${idx + 1}` : `Click to view Slot #${idx + 1}`}
-                      >
-                        <img
-                          src={url}
-                          alt={isCustomOnly ? `Photo ${idx + 1}` : `Slot ${idx + 1}`}
-                          className={`w-full h-full transition-transform duration-300 ${isCustomOnly ? "object-contain p-1" : "object-cover group-hover:scale-110"}`}
-                        />
-                        {!isCustomOnly && (
-                          <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center p-1 text-center">
-                            <span className="text-[9px] font-mono text-white font-bold bg-slate-900/90 px-1.5 py-0.5 rounded border border-white/20">
-                              Slot #{idx + 1}
-                            </span>
-                          </div>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
             </section>
 
-            {/* Product Catalog Section */}
+            {/* 2. CONTACT ROW (one full-width gold-and-green Chat button; hidden if tenant has no number) */}
+            {(tenantOwnWaDigits || hitechContactNotice) && (
+              <div className="flex flex-col gap-2">
+                {tenantOwnWaDigits && (
+                  <>
+                    <a
+                      href={`https://wa.me/${tenantOwnWaDigits}?text=${encodeURIComponent(tenantDirectMessage)}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="w-full min-h-[64px] px-5 py-3.5 rounded-2xl flex items-center justify-between gap-3 transition-transform active:scale-[0.99] cursor-pointer"
+                      style={{
+                        background: "linear-gradient(135deg, #facc15 0%, #eab308 32%, #22c55e 72%, #10b981 100%)",
+                        color: "#052e16",
+                        boxShadow: "0 0 24px rgba(250, 204, 21, 0.35), 0 8px 22px rgba(16, 185, 129, 0.28)",
+                        border: "1px solid rgba(254, 240, 138, 0.85)",
+                      }}
+                    >
+                      <span className="flex items-center gap-3 min-w-0">
+                        <MessageSquare className="w-5 h-5 flex-shrink-0" style={{ color: "#052e16" }} />
+                        <span
+                          className="text-sm sm:text-base font-black tracking-wide truncate"
+                          style={{ color: "#052e16" }}
+                        >
+                          Chat with {tenantFirstName}
+                        </span>
+                      </span>
+                      {tenantDisplayPhone && (
+                        <span
+                          className="text-xs sm:text-sm font-mono font-black flex-shrink-0"
+                          style={{ color: "#052e16" }}
+                        >
+                          {tenantDisplayPhone}
+                        </span>
+                      )}
+                    </a>
+                    <p className="text-xs text-white leading-snug" style={{ color: "#e2e8f0" }}>
+                      To buy a product, tap Ask for price so HiTech can confirm your order.
+                    </p>
+                  </>
+                )}
+                {hitechContactNotice && (
+                  <div className="px-3 py-2 rounded-lg bg-amber-950/90 border border-amber-700/80 text-amber-200 text-[11px] font-mono flex items-center gap-2">
+                    <AlertCircle className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
+                    <span>{hitechContactNotice}</span>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* 3. BIG BLUE DROP-DOWN BUTTON (closed by default, directly above Product Catalog) */}
+            <StorefrontEnquirySection tenant={activeTenantSpace} />
+
+            {/* 4. Category Filters & Product Catalog Section */}
             <section id="tenant-products-section" className="flex flex-col gap-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-3">
                 <div>
-                  <h3 className="text-lg font-black text-white uppercase tracking-wider flex items-center gap-2">
+                  <h3 className="text-lg font-black text-white uppercase tracking-wider flex items-center gap-2" style={{ color: "#ffffff" }}>
                     <Store className="w-5 h-5 text-emerald-400" />
-                    <span>Product Catalog & Listings</span>
+                    <span style={{ color: "#ffffff" }}>Product Catalog & Listings</span>
                   </h3>
-                  <p className="text-xs text-slate-400">
-                    {isNoPrice
-                      ? `Browse items from ${activeTenantSpace.tenant_name} and tap Ask for price to chat directly with HiTech`
-                      : `Official in-stock items offered directly by ${activeTenantSpace.tenant_name}`}
+                  <p className="text-xs text-white mt-0.5" style={{ color: "#ffffff" }}>
+                    Browse items from {activeTenantSpace.tenant_name} and tap Ask for price to chat directly with HiTech
                   </p>
                 </div>
                 <div className="text-xs font-mono text-emerald-400 bg-emerald-950/40 border border-emerald-800/40 px-3 py-1 rounded-full w-fit">
@@ -8762,11 +8781,12 @@ Issue: ${escDesc}`;
                       key={cat}
                       type="button"
                       onClick={() => setActiveTenantCategoryFilter(cat)}
-                      className={`px-3 py-1.5 rounded-lg text-[11px] font-bold uppercase tracking-wider border transition-colors cursor-pointer ${
+                      className={`px-3 py-1.5 rounded-lg text-[11px] font-bold uppercase tracking-wider border transition-colors cursor-pointer text-white ${
                         activeTenantCategoryFilter === cat
                           ? "bg-emerald-600 text-white border-emerald-400 shadow-sm"
-                          : "bg-slate-900 text-slate-300 border-slate-800 hover:border-slate-700 hover:text-white"
+                          : "bg-slate-900 text-white border-slate-700 hover:border-slate-500 hover:bg-slate-800"
                       }`}
+                      style={{ color: "#ffffff" }}
                     >
                       {cat}
                     </button>
@@ -8777,39 +8797,35 @@ Issue: ${escDesc}`;
               {loadingTenantProducts ? (
                 <div className="py-16 text-center flex flex-col items-center justify-center gap-3">
                   <RefreshCw className="w-8 h-8 text-emerald-400 animate-spin" />
-                  <p className="text-xs text-slate-400 font-mono">Loading merchant products...</p>
+                  <p className="text-xs text-white font-mono" style={{ color: "#ffffff" }}>Loading merchant products...</p>
                 </div>
               ) : visibleTenantProducts.length === 0 ? (
                 <div className="py-12 px-6 rounded-2xl bg-slate-900/60 border border-dashed border-slate-800 text-center flex flex-col items-center gap-3">
-                  <Store className="w-10 h-10 text-slate-700" />
-                  <h4 className="text-sm font-bold text-slate-300 uppercase tracking-wider">No Products Currently Listed</h4>
-                  <p className="text-xs text-slate-400 max-w-sm">
+                  <Store className="w-10 h-10 text-slate-400" />
+                  <h4 className="text-sm font-bold text-white uppercase tracking-wider" style={{ color: "#ffffff" }}>No Products Currently Listed</h4>
+                  <p className="text-xs text-white max-w-sm" style={{ color: "#e2e8f0" }}>
                     Products are being updated for {activeTenantSpace.tenant_name}. Reach out via WhatsApp for availability.
                   </p>
-                  {inquiryWaDigits && (
+                  {hitechContactWaDigits && (
                     <a 
-                      href={
-                        isNoPrice
-                          ? `https://wa.me/${inquiryWaDigits}?text=${encodeURIComponent(`Good day HiTech. I am interested in ${activeTenantSpace.tenant_name} products. Please send me availability. Referral code: ${activeTenantSpace.referral_code}`)}`
-                          : `https://wa.me/${inquiryWaDigits}?text=${encodeURIComponent(`Hi ${activeTenantSpace.tenant_name}, do you have current stock or price lists available?`)}`
-                      }
+                      href={`https://wa.me/${hitechContactWaDigits}?text=${encodeURIComponent(`Good day HiTech. I am interested in ${activeTenantSpace.tenant_name} products. Please send me availability. Referral code: ${activeTenantSpace.referral_code}`)}`}
                       target="_blank" 
                       rel="noreferrer"
+                      onClick={() => {
+                        rememberEnteredTenant(activeTenantSpace);
+                        setInvoiceTenantCode(activeTenantSpace.referral_code);
+                      }}
                       className="mt-2 px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold uppercase tracking-wider flex items-center gap-2"
+                      style={{ color: "#ffffff" }}
                     >
-                      <MessageSquare className="w-4 h-4" />
-                      <span>Inquire via WhatsApp</span>
+                      <MessageSquare className="w-4 h-4 text-white" />
+                      <span style={{ color: "#ffffff" }}>Contact HiTech</span>
                     </a>
                   )}
                 </div>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
                   {visibleTenantProducts.map(prod => {
-                    const hasValidPrice = prod.price !== null && prod.price !== undefined && Number(prod.price) > 0;
-                    const priceFormatted = hasValidPrice
-                      ? `₦${Number(prod.price).toLocaleString()} ${prod.unit ? `per ${prod.unit}` : ""}`
-                      : `Price on request ${prod.unit ? `(per ${prod.unit})` : ""}`;
-                    const isPriceOnRequest = !hasValidPrice;
                     const prodPhotos = db.getProductPhotos(prod);
                     const activeIdx = Math.min(activeProductPhotoIndex[prod.id] || 0, Math.max(0, prodPhotos.length - 1));
                     const activePhoto = prodPhotos[activeIdx] || "";
@@ -8871,7 +8887,7 @@ Issue: ${escDesc}`;
                             In Stock
                           </span>
                           {prod.category && (
-                            <span className="absolute bottom-2 left-2 px-2 py-0.5 rounded text-[8px] font-bold uppercase tracking-wider bg-slate-950/90 text-slate-300 border border-slate-800 backdrop-blur-sm">
+                            <span className="absolute bottom-2 left-2 px-2 py-0.5 rounded text-[8px] font-bold uppercase tracking-wider bg-slate-950/90 text-white border border-slate-700 backdrop-blur-sm" style={{ color: "#ffffff" }}>
                               {prod.category}
                             </span>
                           )}
@@ -8879,190 +8895,219 @@ Issue: ${escDesc}`;
 
                         {/* Title & Description */}
                         <div className="flex-1 flex flex-col gap-1.5">
-                          <h4 className="text-sm font-bold text-white group-hover:text-emerald-300 transition-colors line-clamp-2">
+                          <h4 className="text-sm font-bold text-white group-hover:text-emerald-300 transition-colors line-clamp-2" style={{ color: "#ffffff" }}>
                             {prod.product_name}
                           </h4>
                           {prod.description && (
-                            <p className="text-xs text-slate-400 line-clamp-3 leading-relaxed">
+                            <p className="text-xs text-white line-clamp-3 leading-relaxed" style={{ color: "#e2e8f0" }}>
                               {prod.description}
                             </p>
                           )}
                         </div>
 
-                        {/* Price & Actions */}
-                        {isNoPrice ? (
-                          <div className="pt-2 border-t border-slate-800/80">
-                            <a
-                              href={`https://wa.me/${inquiryWaDigits || "2349166241953"}?text=${encodeURIComponent(askPriceMessage)}`}
-                              target="_blank"
-                              rel="noreferrer"
-                              onClick={() => {
-                                rememberEnteredTenant(activeTenantSpace);
-                                setInvoiceTenantCode(activeTenantSpace.referral_code);
-                                db.saveTenantOrder({
-                                  tenant_id: activeTenantSpace.id,
-                                  tenant_name: activeTenantSpace.tenant_name,
-                                  product_id: prod.id,
-                                  product_name: prod.product_name,
-                                  quantity: 1,
-                                  unit: prod.unit || "piece",
-                                  unit_price: null,
-                                  total_amount: 0,
-                                  customer_name: "WhatsApp Price Inquiry",
-                                  customer_phone: "",
-                                  delivery: false,
-                                  notes: `Asked for price via HiTech WhatsApp (Referral: ${activeTenantSpace.referral_code})`,
-                                  status: "New"
-                                }).catch(() => {});
-                              }}
-                              className="w-full py-2.5 px-3 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 transition-colors shadow-sm cursor-pointer"
-                            >
-                              <MessageSquare className="w-4 h-4 text-white" />
-                              <span>Ask for price</span>
-                            </a>
-                          </div>
-                        ) : (
-                          <div className="pt-2 border-t border-slate-800/80 flex flex-col gap-2">
-                            <div className="flex items-center justify-between">
-                              <span className="text-[10px] text-slate-500 uppercase tracking-widest font-mono">Price</span>
-                              <span className={`font-mono font-bold text-sm ${isPriceOnRequest ? "text-amber-400 italic text-xs" : "text-emerald-400"}`}>
-                                {priceFormatted}
-                              </span>
-                            </div>
-
-                            <div className="flex gap-2">
-                              <button
-                                onClick={() => {
-                                  setOrderingProduct({ product: prod, tenant: activeTenantSpace });
-                                  setOrderQty("1");
-                                  setOrderIsDelivery(false);
-                                  setOrderDeliveryAddress("");
-                                  setOrderCustomerName("");
-                                  setOrderCustomerPhone("");
-                                  setOrderCustomerNotes("");
-                                  setOrderSuccessNotice(null);
-                                }}
-                                className="flex-1 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-[10px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 transition-colors shadow-sm cursor-pointer"
-                              >
-                                <ShoppingCart className="w-3.5 h-3.5" />
-                                <span>Order Now</span>
-                              </button>
-                              {activeTenantSpace.contact_info?.whatsapp && (
-                                <a
-                                  href={`https://wa.me/${activeTenantSpace.contact_info.whatsapp.replace(/\D/g, '')}?text=${encodeURIComponent(`Hello ${activeTenantSpace.tenant_name}, I want to order/inquire about: ${prod.product_name} (${priceFormatted})`)}`}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="px-2.5 py-2 bg-slate-800 hover:bg-slate-700 text-emerald-400 rounded-lg text-[10px] font-bold uppercase tracking-wider flex items-center justify-center gap-1 transition-colors border border-slate-700"
-                                  title="Chat on WhatsApp"
-                                >
-                                  <MessageSquare className="w-3.5 h-3.5" />
-                                  <span className="hidden sm:inline">WhatsApp</span>
-                                </a>
-                              )}
-                              {activeTenantSpace.invoicing_enabled && (
-                                <button
-                                  onClick={() => {
-                                    const customItem: Product = {
-                                      id: `tenant-${prod.id}`,
-                                      pn: activeTenantSpace.referral_code,
-                                      cat: "tenant",
-                                      n: `${prod.product_name} [${activeTenantSpace.tenant_name}]`,
-                                      brand: activeTenantSpace.tenant_name,
-                                      sp: prod.description || "",
-                                      price: prod.price ? `₦${Number(prod.price).toLocaleString()}` : "CALL",
-                                      desc: prod.description || ""
-                                    };
-                                    addToCart(customItem);
-                                    setInvoiceTenantCode(activeTenantSpace.referral_code);
-                                    setActiveTenantSpace(null);
-                                    setCurrentRoom("invoice");
-                                    setInStore(true);
-                                  }}
-                                  className="px-2.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white rounded-lg text-[10px] font-bold uppercase tracking-wider flex items-center justify-center gap-1 border border-slate-700 transition-colors cursor-pointer"
-                                  title="Add to Order & Generate Official Invoice"
-                                >
-                                  <FileText className="w-3.5 h-3.5 text-blue-400" />
-                                  <span>Invoice</span>
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        )}
+                        {/* Action (no price shown in any tenant store) */}
+                        <div className="pt-2 border-t border-slate-800/80">
+                          <a
+                            href={`https://wa.me/${hitechContactWaDigits}?text=${encodeURIComponent(askPriceMessage)}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            onClick={() => {
+                              rememberEnteredTenant(activeTenantSpace);
+                              setInvoiceTenantCode(activeTenantSpace.referral_code);
+                              db.saveTenantOrder({
+                                tenant_id: activeTenantSpace.id,
+                                tenant_name: activeTenantSpace.tenant_name,
+                                product_id: prod.id,
+                                product_name: prod.product_name,
+                                quantity: 1,
+                                unit: prod.unit || "piece",
+                                unit_price: null,
+                                total_amount: 0,
+                                customer_name: "WhatsApp Price Inquiry",
+                                customer_phone: "",
+                                delivery: false,
+                                notes: `Asked for price via HiTech WhatsApp (Referral: ${activeTenantSpace.referral_code})`,
+                                status: "New"
+                              }).catch(() => {});
+                            }}
+                            className="w-full py-2.5 px-3 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 transition-colors shadow-sm cursor-pointer"
+                            style={{ color: "#ffffff" }}
+                          >
+                            <MessageSquare className="w-4 h-4 text-white" />
+                            <span style={{ color: "#ffffff" }}>Ask for price</span>
+                          </a>
+                        </div>
                       </div>
                     );
                   })}
                 </div>
               )}
             </section>
+
+            {/* Merchant Showcase Gallery (below Product Catalog) */}
+            {visitorPhotos.length > 0 && (
+              <section className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl">
+                <div className="flex items-center justify-between mb-3">
+                  <h4 className="text-xs font-black uppercase tracking-widest text-white flex items-center gap-1.5" style={{ color: "#ffffff" }}>
+                    <Camera className="w-4 h-4 text-white" />
+                    <span className="text-white" style={{ color: "#ffffff" }}>
+                      {isCustomOnly ? "Merchant Showcase Gallery" : "30-Slot Merchant Showcase Gallery"}
+                    </span>
+                  </h4>
+                  <span className="text-[10px] font-mono font-bold text-white bg-slate-950 border border-slate-700 px-2.5 py-0.5 rounded shadow-sm" style={{ color: "#ffffff" }}>
+                    {isCustomOnly ? `${visitorPhotos.length} Uploaded Photo${visitorPhotos.length === 1 ? "" : "s"}` : `${visitorPhotos.length} Photo Slots Available`}
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 gap-2">
+                  {visitorPhotos.map((url, idx) => (
+                    <div
+                      key={idx}
+                      onClick={() => setLightboxPhotoIndex(idx)}
+                      className="group relative aspect-square rounded-lg overflow-hidden border border-slate-800 bg-slate-950 cursor-pointer hover:border-emerald-500/80 transition-all hover:shadow-[0_0_10px_rgba(16,185,129,0.3)] flex items-center justify-center"
+                      title={isCustomOnly ? `Click to view photo ${idx + 1}` : `Click to view Slot #${idx + 1}`}
+                    >
+                      <img
+                        src={url}
+                        alt={isCustomOnly ? `Photo ${idx + 1}` : `Slot ${idx + 1}`}
+                        className={`w-full h-full transition-transform duration-300 ${isCustomOnly ? "object-contain p-1" : "object-cover group-hover:scale-110"}`}
+                      />
+                      {!isCustomOnly && (
+                        <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center p-1 text-center">
+                          <span className="text-[9px] font-mono text-white font-bold bg-slate-900/90 px-1.5 py-0.5 rounded border border-white/20">
+                            Slot #{idx + 1}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
           </main>
 
-          {/* Docked Bottom Actions Bar */}
-          <footer className="fixed bottom-0 left-0 right-0 z-40 p-3 sm:p-4 pointer-events-none">
-            <div className="max-w-4xl mx-auto flex items-center justify-between gap-3 bg-slate-900/95 backdrop-blur-md border border-slate-800 rounded-2xl p-3 px-4 shadow-[0_10px_35px_rgba(0,0,0,0.8)] pointer-events-auto">
-              <div className="hidden sm:flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
-                <span className="text-xs text-slate-300 font-medium">
-                  Browsing <strong className="text-white">{activeTenantSpace.tenant_name}</strong>
-                </span>
-              </div>
+          {/* Docked Bottom Actions Bar (compact 4 stacked items) */}
+          <footer className="fixed bottom-0 left-0 right-0 z-40 p-1.5 sm:p-2 pointer-events-none">
+            <div className="max-w-lg mx-auto flex flex-col gap-1 bg-slate-900/95 backdrop-blur-md border border-slate-800 rounded-xl p-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.85)] pointer-events-auto">
+              {/* 1) Chat with [tenant first name] */}
+              {tenantOwnWaDigits && (
+                <a
+                  href={`https://wa.me/${tenantOwnWaDigits}?text=${encodeURIComponent(tenantDirectMessage)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="w-full h-[28px] px-3 rounded-lg flex items-center justify-center gap-1.5 transition-transform active:scale-[0.99] cursor-pointer"
+                  style={{
+                    background: "linear-gradient(135deg, #facc15 0%, #eab308 32%, #22c55e 72%, #10b981 100%)",
+                    color: "#052e16",
+                    boxShadow: "0 0 12px rgba(250, 204, 21, 0.28), 0 3px 10px rgba(16, 185, 129, 0.2)",
+                    border: "1px solid rgba(254, 240, 138, 0.85)",
+                  }}
+                >
+                  <MessageSquare className="w-3.5 h-3.5 flex-shrink-0" style={{ color: "#052e16" }} />
+                  <span className="text-[11px] font-black uppercase tracking-wider leading-none" style={{ color: "#052e16" }}>
+                    Chat with {tenantFirstName}
+                  </span>
+                </a>
+              )}
 
-              <div className="flex items-center gap-2.5 w-full sm:w-auto justify-end">
-                {isNoPrice ? (
-                  inquiryWaDigits && (
-                    <a
-                      href={`https://wa.me/${inquiryWaDigits}?text=${encodeURIComponent(`Good day HiTech. I am browsing ${activeTenantSpace.tenant_name}. Please send me current prices and availability. Referral code: ${activeTenantSpace.referral_code}`)}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      onClick={() => {
-                        rememberEnteredTenant(activeTenantSpace);
-                        setInvoiceTenantCode(activeTenantSpace.referral_code);
-                      }}
-                      className="flex-1 sm:flex-none px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 shadow-md transition-colors"
-                    >
-                      <MessageSquare className="w-4 h-4" />
-                      <span>Ask HiTech on WhatsApp</span>
-                    </a>
-                  )
-                ) : (
-                  <>
-                    {activeTenantSpace.contact_info?.whatsapp && (
-                      <a
-                        href={`https://wa.me/${activeTenantSpace.contact_info.whatsapp.replace(/\D/g, '')}?text=${encodeURIComponent(`Hi ${activeTenantSpace.tenant_name}, I'm looking at your space on HiTech.`)}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="flex-1 sm:flex-none px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 shadow-md transition-colors"
-                      >
-                        <MessageSquare className="w-4 h-4" />
-                        <span>WhatsApp</span>
-                      </a>
-                    )}
-                    {activeTenantSpace.invoicing_enabled && (
-                      <button
-                        onClick={() => {
-                          setInvoiceTenantCode(activeTenantSpace.referral_code);
-                          setActiveTenantSpace(null);
-                          setCurrentRoom("invoice");
-                          setInStore(true);
-                        }}
-                        className="flex-1 sm:flex-none px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-red-500 hover:text-red-400 rounded-xl text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 border border-red-800/80 transition-colors cursor-pointer shadow-md"
-                        style={{ color: "#ef4444" }}
-                      >
-                        <FileText className="w-4 h-4 text-red-500" />
-                        <span className="text-red-500 font-bold">HiTech Invoice</span>
-                      </button>
-                    )}
-                  </>
-                )}
+              {/* 2) Contact HiTech Distributors */}
+              <a
+                href={`https://wa.me/${hitechContactWaDigits}?text=${encodeURIComponent(`Good day HiTech. I am browsing ${activeTenantSpace.tenant_name}. Please send me current prices and availability. Referral code: ${activeTenantSpace.referral_code}`)}`}
+                target="_blank"
+                rel="noreferrer"
+                onClick={() => {
+                  rememberEnteredTenant(activeTenantSpace);
+                  setInvoiceTenantCode(activeTenantSpace.referral_code);
+                }}
+                className="w-full h-[28px] px-3 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-[11px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-sm transition-colors cursor-pointer"
+                style={{ color: "#ffffff" }}
+              >
+                <MessageSquare className="w-3.5 h-3.5 text-white flex-shrink-0" style={{ color: "#ffffff" }} />
+                <span className="leading-none" style={{ color: "#ffffff" }}>Contact HiTech Distributors</span>
+              </a>
+
+              {/* 3) Want an online store? */}
+              {storefrontEnquiryLoaded && storefrontEnquiryWaDigits ? (
+                <a
+                  href={`https://wa.me/${storefrontEnquiryWaDigits}?text=${encodeURIComponent(storefrontEnquiryMessage)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  onClick={() => {
+                    db.hitechLogStorefrontEnquiry(activeTenantSpace.referral_code)
+                      .then((res) => {
+                        if (!res.ok) {
+                          setStorefrontEnquiryNotice(res.message || "Enquiry tap could not be recorded on the server.");
+                        }
+                      })
+                      .catch((err) => {
+                        setStorefrontEnquiryNotice(
+                          db.formatConnectionErrorMessage(
+                            err?.message,
+                            "Enquiry tap could not be recorded on the server."
+                          )
+                        );
+                      });
+                  }}
+                  className="w-full h-[28px] px-3 rounded-lg text-[11px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-sm hover:opacity-95 transition-opacity cursor-pointer"
+                  style={{ backgroundColor: "#0057ff", color: "#ffffff" }}
+                >
+                  <MessageSquare className="w-3.5 h-3.5 flex-shrink-0" style={{ color: "#ffffff" }} />
+                  <span className="leading-none" style={{ color: "#ffffff" }}>Want an online store?</span>
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    setStorefrontEnquiryNotice(null);
+                    try {
+                      const res = await db.hitechGetEnquiryWhatsapp();
+                      setStorefrontEnquiryWhatsapp(res.number);
+                      setStorefrontEnquiryLoaded(true);
+                      if (res.usedFallback) {
+                        setStorefrontEnquiryNotice(
+                          res.message || `Using fallback enquiry WhatsApp number (${db.STOREFRONT_ENQUIRY_FALLBACK_WHATSAPP}).`
+                        );
+                      }
+                      db.hitechLogStorefrontEnquiry(activeTenantSpace.referral_code).catch(() => {});
+                      const targetDigits = db.formatWhatsAppDigits(res.number || db.STOREFRONT_ENQUIRY_FALLBACK_WHATSAPP);
+                      window.location.assign(`https://wa.me/${targetDigits}?text=${encodeURIComponent(storefrontEnquiryMessage)}`);
+                    } catch (err: any) {
+                      const fallbackDigits = db.formatWhatsAppDigits(db.STOREFRONT_ENQUIRY_FALLBACK_WHATSAPP);
+                      setStorefrontEnquiryNotice(
+                        db.formatConnectionErrorMessage(
+                          err?.message,
+                          `Could not load enquiry WhatsApp number; using fallback (${db.STOREFRONT_ENQUIRY_FALLBACK_WHATSAPP}).`
+                        )
+                      );
+                      window.location.assign(`https://wa.me/${fallbackDigits}?text=${encodeURIComponent(storefrontEnquiryMessage)}`);
+                    }
+                  }}
+                  className="w-full h-[28px] px-3 rounded-lg text-[11px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-sm hover:opacity-95 transition-opacity cursor-pointer"
+                  style={{ backgroundColor: "#0057ff", color: "#ffffff" }}
+                >
+                  <MessageSquare className="w-3.5 h-3.5 flex-shrink-0" style={{ color: "#ffffff" }} />
+                  <span className="leading-none" style={{ color: "#ffffff" }}>Want an online store?</span>
+                </button>
+              )}
+
+              {storefrontEnquiryNotice && (
+                <div className="px-2 py-0.5 rounded bg-amber-950/90 border border-amber-700/80 text-amber-200 text-[10px] font-mono flex items-center justify-center gap-1 text-center">
+                  <AlertCircle className="w-3 h-3 text-amber-400 flex-shrink-0" />
+                  <span>{storefrontEnquiryNotice}</span>
+                </div>
+              )}
+
+              {/* 4) Exit / Out (small red button at the bottom of the bar) */}
+              <div className="flex justify-center">
                 <button
                   onClick={() => {
                     setActiveTenantSpace(null);
                     setInStore(true);
                   }}
-                  className="px-4 py-2.5 bg-slate-950 hover:bg-slate-800 text-red-500 hover:text-red-400 rounded-xl text-xs font-bold uppercase tracking-wider border border-red-900/60 transition-colors cursor-pointer"
+                  className="px-2.5 py-0.5 bg-slate-950 hover:bg-slate-800 text-red-500 hover:text-red-400 rounded text-[10px] font-bold uppercase tracking-wider border border-red-900/60 transition-colors cursor-pointer leading-tight"
                   style={{ color: "#ef4444" }}
                   title="Exit out to main showroom"
                 >
-                  <span className="text-red-500 font-bold">Exit / Out</span>
+                  <span className="text-red-500 font-bold" style={{ color: "#ef4444" }}>Exit / Out</span>
                 </button>
               </div>
             </div>

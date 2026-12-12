@@ -5,6 +5,7 @@ import ChangeMyPinModal from "./components/ChangeMyPinModal";
 import AdminReAuthDialog from "./components/AdminReAuthDialog";
 import LockoutCountdownBanner, { useLockoutRemainingSeconds } from "./components/LockoutCountdownBanner";
 import { MasterCoopApplicationsSection, MasterPaySettingsSection } from "./components/MasterCoopPortal";
+import StorefrontEnquirySettingsCard from "./components/StorefrontEnquirySettingsCard";
 
 interface MasterSectionProps {
   session?: db.HiTechSession | null;
@@ -380,20 +381,21 @@ export default function MasterSection({ session, onSessionChange, onManageTenant
 
       <div className="flex gap-2 overflow-x-auto pb-1" style={{ scrollbarWidth: 'none' }}>
         {[
-          { id: "engines", label: "7 Engines", icon: <Settings className="w-3.5 h-3.5" /> },
-          { id: "tenants", label: "HubTenant & Ledgers", icon: <Store className="w-3.5 h-3.5" /> },
-          { id: "coop-apps", label: "Cooperative applications", icon: <Building2 className="w-3.5 h-3.5" /> },
-          { id: "pay-settings", label: "HiTech payment details", icon: <CreditCard className="w-3.5 h-3.5" /> },
-          { id: "timeline", label: "Timeline", icon: <Clock className="w-3.5 h-3.5" /> },
-          { id: "targets", label: "Targets", icon: <Target className="w-3.5 h-3.5" /> },
-          { id: "staff", label: "Staff Eval", icon: <Users className="w-3.5 h-3.5" /> },
+          { id: "engines", label: "7 Engines", icon: <Settings className="w-3.5 h-3.5 text-white" /> },
+          { id: "tenants", label: "HubTenant & Ledgers", icon: <Store className="w-3.5 h-3.5 text-white" /> },
+          { id: "coop-apps", label: "Cooperative applications", icon: <Building2 className="w-3.5 h-3.5 text-white" /> },
+          { id: "pay-settings", label: "HiTech payment details", icon: <CreditCard className="w-3.5 h-3.5 text-white" /> },
+          { id: "timeline", label: "Timeline", icon: <Clock className="w-3.5 h-3.5 text-white" /> },
+          { id: "targets", label: "Targets", icon: <Target className="w-3.5 h-3.5 text-white" /> },
+          { id: "staff", label: "Staff Eval", icon: <Users className="w-3.5 h-3.5 text-white" /> },
         ].map(tab => (
           <button
             key={tab.id}
             onClick={() => setActiveTab(tab.id as any)}
-            className={"px-4 py-3 rounded-lg text-[10px] font-black uppercase tracking-widest flex items-center gap-1.5 whitespace-nowrap transition-colors " + (activeTab === tab.id ? "bg-purple-600 text-white shadow-md" : "bg-slate-900 text-slate-400 border border-slate-800")}
+            style={{ color: "#ffffff" }}
+            className={"px-4 py-3 rounded-lg text-[10px] font-black uppercase tracking-widest flex items-center gap-1.5 whitespace-nowrap transition-colors text-white " + (activeTab === tab.id ? "bg-purple-600 text-white shadow-md" : "bg-slate-900 text-white border border-slate-700 hover:bg-slate-800")}
           >
-            {tab.icon} {tab.label}
+            {tab.icon} <span className="text-white" style={{ color: "#ffffff" }}>{tab.label}</span>
           </button>
         ))}
       </div>
@@ -402,8 +404,8 @@ export default function MasterSection({ session, onSessionChange, onManageTenant
         {/* ENGINES */}
         {activeTab === "engines" && (
           <div className="flex flex-col gap-4">
-            <div className="p-3 bg-slate-900/50 border border-slate-800 rounded-lg">
-              <p className="text-xs text-slate-400 italic font-serif leading-relaxed">
+            <div className="p-3 bg-slate-900/90 border border-slate-800 rounded-lg">
+              <p className="text-xs text-white italic font-serif leading-relaxed">
                 Track the actual status of the Seven Business Engines framework. Synced to Supabase.
               </p>
             </div>
@@ -424,7 +426,7 @@ export default function MasterSection({ session, onSessionChange, onManageTenant
                 </div>
                 
                 <div className="flex flex-col gap-1">
-                  <label className="text-[9px] text-slate-500 uppercase tracking-widest">Master Notes</label>
+                  <label className="text-[9px] text-slate-200 uppercase tracking-widest">Master Notes</label>
                   <textarea 
                     value={engine.notes}
                     onBlur={(e) => updateEngine(engine.id, { notes: e.target.value })}
@@ -488,7 +490,7 @@ export default function MasterSection({ session, onSessionChange, onManageTenant
                   />
 
                   <div className="flex flex-col gap-1">
-                    <label className="text-[9px] text-slate-500 uppercase tracking-widest">What Was Done</label>
+                    <label className="text-[9px] text-slate-200 uppercase tracking-widest">What Was Done</label>
                     <textarea 
                       value={entry.what_was_done}
                       onBlur={(e) => updateTimeline(entry.id, { what_was_done: e.target.value })}
@@ -498,7 +500,7 @@ export default function MasterSection({ session, onSessionChange, onManageTenant
                   </div>
 
                   <div className="flex flex-col gap-1">
-                    <label className="text-[9px] text-slate-500 uppercase tracking-widest">What Was Achieved</label>
+                    <label className="text-[9px] text-slate-200 uppercase tracking-widest">What Was Achieved</label>
                     <textarea 
                       value={entry.what_was_achieved}
                       onBlur={(e) => updateTimeline(entry.id, { what_was_achieved: e.target.value })}
@@ -549,7 +551,7 @@ export default function MasterSection({ session, onSessionChange, onManageTenant
                 />
 
                 <div className="flex justify-between items-center mt-2">
-                  <label className="text-[9px] text-slate-500 uppercase tracking-widest">Status</label>
+                  <label className="text-[9px] text-slate-200 uppercase tracking-widest">Status</label>
                   <select 
                     value={target.status}
                     onChange={(e) => updateTarget(target.id, { status: e.target.value })}
@@ -562,7 +564,7 @@ export default function MasterSection({ session, onSessionChange, onManageTenant
                 </div>
 
                 <div className="flex flex-col gap-1">
-                  <label className="text-[9px] text-slate-500 uppercase tracking-widest">Target Goal</label>
+                  <label className="text-[9px] text-slate-200 uppercase tracking-widest">Target Goal</label>
                   <textarea 
                     value={target.target_description}
                     onBlur={(e) => updateTarget(target.id, { target_description: e.target.value })}
@@ -572,7 +574,7 @@ export default function MasterSection({ session, onSessionChange, onManageTenant
                 </div>
 
                 <div className="flex flex-col gap-1">
-                  <label className="text-[9px] text-slate-500 uppercase tracking-widest">Progress Notes</label>
+                  <label className="text-[9px] text-slate-200 uppercase tracking-widest">Progress Notes</label>
                   <textarea 
                     value={target.progress_notes}
                     onBlur={(e) => updateTarget(target.id, { progress_notes: e.target.value })}
@@ -632,7 +634,7 @@ export default function MasterSection({ session, onSessionChange, onManageTenant
                 </div>
 
                 <div className="flex justify-between items-center mt-2">
-                  <label className="text-[9px] text-slate-500 uppercase tracking-widest">Interest / Engagement</label>
+                  <label className="text-[9px] text-slate-200 uppercase tracking-widest">Interest / Engagement</label>
                   <select 
                     value={staff.interest_level}
                     onChange={(e) => updateStaff(staff.id, { interest_level: e.target.value })}
@@ -645,7 +647,7 @@ export default function MasterSection({ session, onSessionChange, onManageTenant
                 </div>
 
                 <div className="flex flex-col gap-1">
-                  <label className="text-[9px] text-slate-500 uppercase tracking-widest">Activity Log / Notes</label>
+                  <label className="text-[9px] text-slate-200 uppercase tracking-widest">Activity Log / Notes</label>
                   <textarea 
                     value={staff.notes}
                     onBlur={(e) => updateStaff(staff.id, { notes: e.target.value })}
@@ -662,12 +664,12 @@ export default function MasterSection({ session, onSessionChange, onManageTenant
         {activeTab === "tenants" && (
           <div className="flex flex-col gap-5">
             {/* Header info */}
-            <div className="p-3.5 bg-slate-900/60 border border-purple-900/50 rounded-xl">
+            <div className="p-3.5 bg-slate-900/90 border border-purple-900/50 rounded-xl">
               <h4 className="text-xs font-black uppercase text-purple-300 flex items-center gap-1.5">
                 <Store className="w-4 h-4 text-emerald-400" />
                 <span>HubTenant System Oversight & Commission Ledger</span>
               </h4>
-              <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">
+              <p className="text-[11px] text-white mt-1 leading-relaxed">
                 Field agents and small businesses renting storefronts. Monitor traffic, manage commission percentages, review manager notifications, and authorize payouts.
               </p>
             </div>
@@ -678,13 +680,13 @@ export default function MasterSection({ session, onSessionChange, onManageTenant
                 <h5 className="text-xs font-bold text-white uppercase flex items-center gap-2">
                   <Bell className="w-3.5 h-3.5 text-amber-400" /> Manager Tenant Notifications
                 </h5>
-                <span className="text-[10px] font-mono text-slate-500">
+                <span className="text-[10px] font-mono text-white">
                   {notifications.filter(n => !n.acknowledged).length} Unread
                 </span>
               </div>
 
               {notifications.length === 0 ? (
-                <p className="text-[11px] text-slate-500 italic py-2 text-center">No notifications logged from managers.</p>
+                <p className="text-[11px] text-white italic py-2 text-center">No notifications logged from managers.</p>
               ) : (
                 <div className="flex flex-col gap-2 max-h-[160px] overflow-y-auto pr-1">
                   {notifications.map(notif => (
@@ -712,7 +714,7 @@ export default function MasterSection({ session, onSessionChange, onManageTenant
                           Acknowledge
                         </button>
                       ) : (
-                        <span className="text-[9px] text-slate-500 uppercase flex items-center gap-1">
+                        <span className="text-[9px] text-slate-200 uppercase flex items-center gap-1">
                           <CheckCircle className="w-3 h-3 text-emerald-500" /> Acknowledged
                         </span>
                       )}
@@ -743,6 +745,9 @@ export default function MasterSection({ session, onSessionChange, onManageTenant
                 </h4>
               </div>
             </div>
+
+            {/* Storefront Enquiry WhatsApp Setting */}
+            <StorefrontEnquirySettingsCard />
 
             {/* Tenant Roster with Code Assignment & Commission Rate Controls */}
             <div className="bg-slate-900 rounded-xl border border-slate-800 p-4 flex flex-col gap-3">
@@ -1019,7 +1024,7 @@ export default function MasterSection({ session, onSessionChange, onManageTenant
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="font-bold text-white text-xs uppercase">{tenant.tenant_name}</span>
                           <span className={`w-2 h-2 rounded-full ${tenant.status === 'active' || tenant.status === 'trial' ? 'bg-emerald-500' : 'bg-red-500'}`} />
-                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-900 text-slate-400 border border-slate-800 uppercase font-mono">
+                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-900 text-white border border-slate-700 uppercase font-mono">
                             {tenant.category}
                           </span>
                           {trialBadge && (
@@ -1116,7 +1121,7 @@ export default function MasterSection({ session, onSessionChange, onManageTenant
                             setHubTenants(await db.fetchHubTenants());
                             showSaveStatus(`${tenant.tenant_name} set to ${nextStatus}`);
                           }}
-                          className={`px-2.5 py-1.5 rounded text-[9px] font-bold uppercase transition-colors ${tenant.status === 'active' ? 'bg-slate-800 hover:bg-slate-700 text-slate-300' : 'bg-emerald-950 text-emerald-400 border border-emerald-800'}`}
+                          className={`px-2.5 py-1.5 rounded text-[9px] font-bold uppercase transition-colors ${tenant.status === 'active' ? 'bg-slate-800 hover:bg-slate-700 text-white' : 'bg-emerald-950 text-emerald-400 border border-emerald-800'}`}
                         >
                           {tenant.status === 'active' ? 'Deactivate' : 'Activate'}
                         </button>
@@ -1171,7 +1176,7 @@ export default function MasterSection({ session, onSessionChange, onManageTenant
               </div>
 
               {commissions.length === 0 ? (
-                <p className="text-[11px] text-slate-500 italic py-4 text-center bg-slate-950 rounded-lg border border-slate-800">
+                <p className="text-[11px] text-slate-200 italic py-4 text-center bg-slate-950 rounded-lg border border-slate-800">
                   No sales commissions recorded yet. Whenever staff/customers apply a tenant promo code at checkout, the ledger automatically registers here.
                 </p>
               ) : (

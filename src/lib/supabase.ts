@@ -3981,3 +3981,213 @@ export async function hitechCoopPayDetails(params: {
     return { ok: false, message: err?.message || "Unable to load HiTech payment details." };
   }
 }
+
+export const STOREFRONT_ENQUIRY_FALLBACK_WHATSAPP = "+2349052127886";
+
+export interface StorefrontEnquiryWhatsappResult {
+  ok: boolean;
+  number: string;
+  usedFallback: boolean;
+  message?: string;
+}
+
+export async function hitechGetEnquiryWhatsapp(): Promise<StorefrontEnquiryWhatsappResult> {
+  if (!isSupabaseConfigured) {
+    return {
+      ok: false,
+      number: STOREFRONT_ENQUIRY_FALLBACK_WHATSAPP,
+      usedFallback: true,
+      message: "Could not load enquiry WhatsApp number; using fallback.",
+    };
+  }
+  try {
+    const { data, error } = await supabase.rpc("hitech_get_enquiry_whatsapp");
+    if (error) {
+      return {
+        ok: false,
+        number: STOREFRONT_ENQUIRY_FALLBACK_WHATSAPP,
+        usedFallback: true,
+        message: formatConnectionErrorMessage(
+          error.message,
+          "Could not load enquiry WhatsApp number; using fallback."
+        ),
+      };
+    }
+    const raw =
+      typeof data === "string"
+        ? data
+        : Array.isArray(data) && typeof data[0] === "string"
+        ? data[0]
+        : data && typeof data === "object" && typeof (data as any).number === "string"
+        ? (data as any).number
+        : data && typeof data === "object" && typeof (data as any).hitech_get_enquiry_whatsapp === "string"
+        ? (data as any).hitech_get_enquiry_whatsapp
+        : "";
+    const cleaned = raw.trim();
+    if (!cleaned) {
+      return {
+        ok: false,
+        number: STOREFRONT_ENQUIRY_FALLBACK_WHATSAPP,
+        usedFallback: true,
+        message: "Enquiry WhatsApp number is not set on server; using fallback.",
+      };
+    }
+    return { ok: true, number: cleaned, usedFallback: false };
+  } catch (err: any) {
+    return {
+      ok: false,
+      number: STOREFRONT_ENQUIRY_FALLBACK_WHATSAPP,
+      usedFallback: true,
+      message: formatConnectionErrorMessage(
+        err?.message,
+        "Could not load enquiry WhatsApp number; using fallback."
+      ),
+    };
+  }
+}
+
+export async function hitechAdminSetEnquiryWhatsapp(
+  p_admin_code: string,
+  p_admin_pin: string,
+  p_number: string
+): Promise<HiTechRpcResult> {
+  if (!isSupabaseConfigured) {
+    return { ok: false, message: "Cannot reach the server. Check your connection." };
+  }
+  try {
+    const { data, error } = await supabase.rpc("hitech_admin_set_enquiry_whatsapp", {
+      p_admin_code: p_admin_code.trim(),
+      p_admin_pin: p_admin_pin.trim(),
+      p_number: p_number.trim(),
+    });
+    return normalizeRpcResponse<HiTechRpcResult>(data, error);
+  } catch (err: any) {
+    return {
+      ok: false,
+      message: formatConnectionErrorMessage(
+        err?.message,
+        "Cannot reach the server. Check your connection."
+      ),
+    };
+  }
+}
+
+export async function hitechLogStorefrontEnquiry(
+  p_referral_code: string
+): Promise<HiTechRpcResult> {
+  if (!isSupabaseConfigured) {
+    return { ok: false, message: "Cannot reach the server. Check your connection." };
+  }
+  try {
+    const { data, error } = await supabase.rpc("hitech_log_storefront_enquiry", {
+      p_referral_code: p_referral_code.trim(),
+    });
+    return normalizeRpcResponse<HiTechRpcResult>(data, error);
+  } catch (err: any) {
+    return {
+      ok: false,
+      message: formatConnectionErrorMessage(
+        err?.message,
+        "Cannot reach the server. Check your connection."
+      ),
+    };
+  }
+}
+
+export const HITECH_CONTACT_FALLBACK_WHATSAPP = "+2349166241953";
+
+export function normalizeHiTechContactNumber(raw?: string | null): string {
+  const trimmed = String(raw || "").trim();
+  if (!trimmed) return "";
+  const digits = trimmed.replace(/\D/g, "");
+  if (!digits) return "";
+  if (digits.startsWith("0") && digits.length >= 10) {
+    return `+234${digits.slice(1)}`;
+  }
+  if (digits.startsWith("234")) {
+    return `+${digits}`;
+  }
+  return `+${digits}`;
+}
+
+export async function hitechGetContactWhatsapp(): Promise<StorefrontEnquiryWhatsappResult> {
+  if (!isSupabaseConfigured) {
+    return {
+      ok: false,
+      number: HITECH_CONTACT_FALLBACK_WHATSAPP,
+      usedFallback: true,
+      message: "Could not load HiTech contact WhatsApp number; using fallback.",
+    };
+  }
+  try {
+    const { data, error } = await supabase.rpc("hitech_get_contact_whatsapp");
+    if (error) {
+      return {
+        ok: false,
+        number: HITECH_CONTACT_FALLBACK_WHATSAPP,
+        usedFallback: true,
+        message: formatConnectionErrorMessage(
+          error.message,
+          "Could not load HiTech contact WhatsApp number; using fallback."
+        ),
+      };
+    }
+    const raw =
+      typeof data === "string"
+        ? data
+        : Array.isArray(data) && typeof data[0] === "string"
+        ? data[0]
+        : data && typeof data === "object" && typeof (data as any).number === "string"
+        ? (data as any).number
+        : data && typeof data === "object" && typeof (data as any).hitech_get_contact_whatsapp === "string"
+        ? (data as any).hitech_get_contact_whatsapp
+        : "";
+    const normalized = normalizeHiTechContactNumber(raw);
+    if (!normalized) {
+      return {
+        ok: false,
+        number: HITECH_CONTACT_FALLBACK_WHATSAPP,
+        usedFallback: true,
+        message: "HiTech contact WhatsApp number is not set on server; using fallback.",
+      };
+    }
+    return { ok: true, number: normalized, usedFallback: false };
+  } catch (err: any) {
+    return {
+      ok: false,
+      number: HITECH_CONTACT_FALLBACK_WHATSAPP,
+      usedFallback: true,
+      message: formatConnectionErrorMessage(
+        err?.message,
+        "Could not load HiTech contact WhatsApp number; using fallback."
+      ),
+    };
+  }
+}
+
+export async function hitechAdminSetContactWhatsapp(
+  p_admin_code: string,
+  p_admin_pin: string,
+  p_number: string
+): Promise<HiTechRpcResult> {
+  if (!isSupabaseConfigured) {
+    return { ok: false, message: "Cannot reach the server. Check your connection." };
+  }
+  try {
+    const normalized = normalizeHiTechContactNumber(p_number) || p_number.trim();
+    const { data, error } = await supabase.rpc("hitech_admin_set_contact_whatsapp", {
+      p_admin_code: p_admin_code.trim(),
+      p_admin_pin: p_admin_pin.trim(),
+      p_number: normalized,
+    });
+    return normalizeRpcResponse<HiTechRpcResult>(data, error);
+  } catch (err: any) {
+    return {
+      ok: false,
+      message: formatConnectionErrorMessage(
+        err?.message,
+        "Cannot reach the server. Check your connection."
+      ),
+    };
+  }
+}
