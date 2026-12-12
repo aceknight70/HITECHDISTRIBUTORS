@@ -9,9 +9,10 @@ import { MasterCoopApplicationsSection, MasterPaySettingsSection } from "./compo
 interface MasterSectionProps {
   session?: db.HiTechSession | null;
   onSessionChange?: (session: db.HiTechSession | null) => void;
+  onManageTenant?: (tenant: db.HubTenant, initialTab?: "gallery" | "products") => void;
 }
 
-export default function MasterSection({ session, onSessionChange }: MasterSectionProps = {}) {
+export default function MasterSection({ session, onSessionChange, onManageTenant }: MasterSectionProps = {}) {
   const [localSession, setLocalSession] = useState<db.HiTechSession | null>(() => session ?? db.getHiTechSession());
   const activeSession = session !== undefined ? session : localSession;
   const isLoggedIn = Boolean(activeSession && (activeSession.role || "").toLowerCase() === "master");
@@ -64,8 +65,12 @@ export default function MasterSection({ session, onSessionChange }: MasterSectio
     description: "",
     whatsapp: "",
     phone: "",
-    email: ""
+    email: "",
+    owner_name: "",
+    location: "",
+    facebook: ""
   });
+  const [newTenantPin, setNewTenantPin] = useState("");
 
   const [loading, setLoading] = useState(true);
   const [saveStatus, setSaveStatus] = useState("");
@@ -139,7 +144,7 @@ export default function MasterSection({ session, onSessionChange }: MasterSectio
     try {
       const res = await db.hitechLogin(codeVal, pinVal);
       if (!res.ok) {
-        setError(res.message || "Authentication failed.");
+        setError(db.formatConnectionErrorMessage(res.message, "Authentication failed."));
         if (res.locked) {
           setIsLocked(true);
           setLockedUntil(res.locked_until || null);
@@ -165,6 +170,10 @@ export default function MasterSection({ session, onSessionChange }: MasterSectio
       });
       setMasterCode("");
       setError("");
+      setIsLocked(false);
+      setLockedUntil(null);
+    } catch (err: any) {
+      setError(db.formatConnectionErrorMessage(err?.message, "Cannot reach the server. Check your connection."));
       setIsLocked(false);
       setLockedUntil(null);
     } finally {
@@ -730,7 +739,7 @@ export default function MasterSection({ session, onSessionChange }: MasterSectio
               <div className="bg-slate-900 border border-slate-800 p-3.5 rounded-xl">
                 <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Active Merchants</span>
                 <h4 className="text-lg font-black text-purple-400 mt-1 font-mono">
-                  {hubTenants.filter(t => t.status === 'active').length} of {hubTenants.length}
+                  {hubTenants.filter(t => t.status === 'active' || t.status === 'trial').length} of {hubTenants.length}
                 </h4>
               </div>
             </div>
@@ -756,8 +765,12 @@ export default function MasterSection({ session, onSessionChange }: MasterSectio
                       description: "",
                       whatsapp: "",
                       phone: "",
-                      email: ""
+                      email: "",
+                      owner_name: "",
+                      location: "",
+                      facebook: ""
                     });
+                    setNewTenantPin("");
                     setIsAddingTenant(true);
                   }}
                   className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 transition-colors cursor-pointer shadow-sm"
@@ -775,7 +788,7 @@ export default function MasterSection({ session, onSessionChange }: MasterSectio
                       <Store className="w-4 h-4 text-emerald-400" />
                       <span>{editingTenant ? `Edit Tenant: ${editingTenant.tenant_name}` : "Assign New Tenant & Code (Master Authority)"}</span>
                     </h6>
-                    <button onClick={() => { setIsAddingTenant(false); setEditingTenant(null); }} className="text-slate-400 hover:text-white">✕</button>
+                    <button onClick={() => { setIsAddingTenant(false); setEditingTenant(null); setNewTenantPin(""); }} className="text-slate-400 hover:text-white">✕</button>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -785,7 +798,7 @@ export default function MasterSection({ session, onSessionChange }: MasterSectio
                         type="text"
                         value={tenantFormData.name}
                         onChange={e => setTenantFormData({ ...tenantFormData, name: e.target.value })}
-                        placeholder="e.g. Martins or Favour Atigolo (Shama's Findings)"
+                        placeholder="e.g. Shema'u Tech Gadgets"
                         className="w-full bg-slate-900 border border-slate-700 p-2 rounded text-xs text-white outline-none focus:border-purple-400"
                       />
                     </div>
@@ -796,8 +809,30 @@ export default function MasterSection({ session, onSessionChange }: MasterSectio
                         type="text"
                         value={tenantFormData.code}
                         onChange={e => setTenantFormData({ ...tenantFormData, code: e.target.value.toUpperCase() })}
-                        placeholder="e.g. MARTINSQW13 or SHAMASFINDINGS01"
+                        placeholder="e.g. SHEMAU01"
                         className="w-full bg-slate-900 border border-slate-700 p-2 rounded text-xs font-mono uppercase text-emerald-400 font-bold outline-none focus:border-emerald-500"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="text-[9px] font-bold uppercase text-slate-400 block mb-0.5">Owner Name</label>
+                      <input
+                        type="text"
+                        value={tenantFormData.owner_name}
+                        onChange={e => setTenantFormData({ ...tenantFormData, owner_name: e.target.value })}
+                        placeholder="e.g. Shema'u Umar"
+                        className="w-full bg-slate-900 border border-slate-700 p-2 rounded text-xs text-white outline-none focus:border-purple-400"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="text-[9px] font-bold uppercase text-slate-400 block mb-0.5">Location</label>
+                      <input
+                        type="text"
+                        value={tenantFormData.location}
+                        onChange={e => setTenantFormData({ ...tenantFormData, location: e.target.value })}
+                        placeholder="e.g. Rimi LGA, Katsina State"
+                        className="w-full bg-slate-900 border border-slate-700 p-2 rounded text-xs text-white outline-none focus:border-purple-400"
                       />
                     </div>
 
@@ -807,7 +842,7 @@ export default function MasterSection({ session, onSessionChange }: MasterSectio
                         type="text"
                         value={tenantFormData.category}
                         onChange={e => setTenantFormData({ ...tenantFormData, category: e.target.value })}
-                        placeholder="e.g. Solar & Inverters or Home Essentials"
+                        placeholder="e.g. Printers, Laptops, Accessories, Solar & Power"
                         className="w-full bg-slate-900 border border-slate-700 p-2 rounded text-xs text-white outline-none focus:border-purple-400"
                       />
                     </div>
@@ -857,6 +892,17 @@ export default function MasterSection({ session, onSessionChange }: MasterSectio
                     </div>
 
                     <div>
+                      <label className="text-[9px] font-bold uppercase text-slate-400 block mb-0.5">Facebook Page</label>
+                      <input
+                        type="text"
+                        value={tenantFormData.facebook}
+                        onChange={e => setTenantFormData({ ...tenantFormData, facebook: e.target.value })}
+                        placeholder="e.g. Shema'u Danjume"
+                        className="w-full bg-slate-900 border border-slate-700 p-2 rounded text-xs text-white"
+                      />
+                    </div>
+
+                    <div>
                       <label className="text-[9px] font-bold uppercase text-slate-400 block mb-0.5">Email Address</label>
                       <input
                         type="email"
@@ -877,12 +923,27 @@ export default function MasterSection({ session, onSessionChange }: MasterSectio
                         className="w-full bg-slate-900 border border-slate-700 p-2 rounded text-xs font-mono text-white"
                       />
                     </div>
+
+                    {!editingTenant && (
+                      <div>
+                        <label className="text-[9px] font-bold uppercase text-amber-300 block mb-0.5">Owner PIN (6+ digits, optional)</label>
+                        <input
+                          type="password"
+                          inputMode="numeric"
+                          autoComplete="new-password"
+                          value={newTenantPin}
+                          onChange={e => setNewTenantPin(e.target.value.replace(/\s+/g, ""))}
+                          placeholder="Leave blank or set 6+ digit PIN"
+                          className="w-full bg-slate-900 border border-amber-700/70 p-2 rounded text-xs font-mono text-white outline-none focus:border-amber-400"
+                        />
+                      </div>
+                    )}
                   </div>
 
                   <div className="flex gap-2 justify-end pt-2 border-t border-slate-800">
                     <button
                       type="button"
-                      onClick={() => { setIsAddingTenant(false); setEditingTenant(null); }}
+                      onClick={() => { setIsAddingTenant(false); setEditingTenant(null); setNewTenantPin(""); }}
                       className="px-3.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded text-xs font-bold uppercase"
                     >
                       Cancel
@@ -891,22 +952,33 @@ export default function MasterSection({ session, onSessionChange }: MasterSectio
                       type="button"
                       onClick={async () => {
                         if (!tenantFormData.name.trim()) return alert("Tenant name is required.");
+                        const pinCandidate = newTenantPin.trim();
+                        if (!editingTenant && pinCandidate && pinCandidate.length < 6) {
+                          return alert("Owner PIN must be at least 6 digits (or leave blank and use the PIN button later).");
+                        }
                         const finalCode = tenantFormData.code.trim().toUpperCase() || tenantFormData.name.replace(/\s+/g, '').toUpperCase().slice(0, 10) + "01";
+                        const generatedId = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+                          ? crypto.randomUUID()
+                          : ("tenant-" + Date.now());
                         
-                        const tenantObj = {
-                          id: editingTenant ? editingTenant.id : ("tenant-" + Date.now()),
+                        const tenantObj: db.HubTenant = {
+                          id: editingTenant ? editingTenant.id : generatedId,
                           tenant_name: tenantFormData.name.trim(),
                           category: tenantFormData.category.trim() || "Partner Space",
                           description: tenantFormData.description.trim() || "HiTech Hublet Tenant",
-                          photos: editingTenant?.photos || db.ensure30PhotoSlots(),
+                          photos: editingTenant ? db.ensureTenantGallerySlots(editingTenant, editingTenant.photos) : db.ensure30PhotoSlots(),
                           contact_info: {
+                            ...(editingTenant?.contact_info || {}),
                             whatsapp: tenantFormData.whatsapp.trim(),
                             phone: tenantFormData.phone.trim(),
-                            email: tenantFormData.email.trim()
+                            email: tenantFormData.email.trim(),
+                            owner_name: tenantFormData.owner_name.trim() || undefined,
+                            location: tenantFormData.location.trim() || undefined,
+                            facebook: tenantFormData.facebook.trim() || undefined
                           },
-                          invoicing_enabled: true,
+                          invoicing_enabled: editingTenant ? editingTenant.invoicing_enabled : true,
                           referral_code: finalCode,
-                          assigned_by: "master",
+                          assigned_by: editingTenant?.assigned_by || "master",
                           commission_rate: Number(tenantFormData.commission_rate) || 1.0,
                           pixel_id: tenantFormData.pixel_id.trim(),
                           status: editingTenant?.status || "active",
@@ -920,6 +992,14 @@ export default function MasterSection({ session, onSessionChange }: MasterSectio
                         showSaveStatus(editingTenant ? `Updated ${tenantObj.tenant_name}!` : `Tenant ${tenantObj.tenant_name} onboarded with code ${finalCode}!`);
                         setIsAddingTenant(false);
                         setEditingTenant(null);
+                        setNewTenantPin("");
+                        if (!editingTenant && pinCandidate) {
+                          setPendingTenantPinSet({
+                            referralCode: finalCode,
+                            tenantName: tenantObj.tenant_name,
+                            newPin: pinCandidate
+                          });
+                        }
                       }}
                       className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded text-xs font-bold uppercase shadow-md"
                     >
@@ -931,15 +1011,22 @@ export default function MasterSection({ session, onSessionChange }: MasterSectio
 
               <div className="flex flex-col gap-2.5 max-h-[350px] overflow-y-auto pr-1">
                 {hubTenants.length > 0 ? (
-                  hubTenants.map(tenant => (
+                  hubTenants.map(tenant => {
+                    const trialBadge = db.getTenantTrialSummary(tenant);
+                    return (
                     <div key={tenant.id} className="p-3 bg-slate-950 border border-slate-800 rounded-xl flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
                       <div className="min-w-0">
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 flex-wrap">
                           <span className="font-bold text-white text-xs uppercase">{tenant.tenant_name}</span>
-                          <span className={`w-2 h-2 rounded-full ${tenant.status === 'active' ? 'bg-emerald-500' : 'bg-red-500'}`} />
+                          <span className={`w-2 h-2 rounded-full ${tenant.status === 'active' || tenant.status === 'trial' ? 'bg-emerald-500' : 'bg-red-500'}`} />
                           <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-900 text-slate-400 border border-slate-800 uppercase font-mono">
                             {tenant.category}
                           </span>
+                          {trialBadge && (
+                            <span className="text-[8px] bg-amber-950/90 text-amber-300 px-1.5 py-0.5 rounded border border-amber-700/70 font-mono">
+                              {trialBadge}
+                            </span>
+                          )}
                           {tenant.pixel_id && (
                             <span className="text-[8px] bg-blue-950 text-blue-400 px-1 py-0.5 rounded border border-blue-900 font-mono">
                               Pixel: {tenant.pixel_id}
@@ -969,6 +1056,18 @@ export default function MasterSection({ session, onSessionChange }: MasterSectio
                           <span className="text-xs font-mono text-slate-400">%</span>
                         </div>
 
+                        {onManageTenant && (
+                          <button
+                            type="button"
+                            onClick={() => onManageTenant(tenant, "products")}
+                            className="px-2 py-1.5 bg-emerald-950/80 hover:bg-emerald-900 text-emerald-300 rounded text-[10px] font-bold flex items-center gap-1 border border-emerald-800/80 cursor-pointer"
+                            title="Open Products & Photos Manager"
+                          >
+                            <Store className="w-3 h-3" />
+                            <span>Products & Photos</span>
+                          </button>
+                        )}
+
                         <button
                           type="button"
                           onClick={() => {
@@ -987,6 +1086,7 @@ export default function MasterSection({ session, onSessionChange }: MasterSectio
                         <button
                           onClick={() => {
                             setEditingTenant(tenant);
+                            setNewTenantPin("");
                             setTenantFormData({
                               name: tenant.tenant_name,
                               category: tenant.category || "",
@@ -996,7 +1096,10 @@ export default function MasterSection({ session, onSessionChange }: MasterSectio
                               description: tenant.description || "",
                               whatsapp: tenant.contact_info?.whatsapp || "",
                               phone: tenant.contact_info?.phone || "",
-                              email: tenant.contact_info?.email || ""
+                              email: tenant.contact_info?.email || "",
+                              owner_name: tenant.contact_info?.owner_name || "",
+                              location: tenant.contact_info?.location || "",
+                              facebook: tenant.contact_info?.facebook || ""
                             });
                             setIsAddingTenant(true);
                           }}
@@ -1033,7 +1136,7 @@ export default function MasterSection({ session, onSessionChange }: MasterSectio
                         </button>
                       </div>
                     </div>
-                  ))
+                  );})
                 ) : (
                   <div className="text-center py-6 border border-dashed border-slate-800 rounded-xl bg-slate-950 p-4">
                     <p className="text-xs text-slate-400 mb-2">No tenants found in local cache.</p>

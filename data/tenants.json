@@ -38,5 +38,30 @@
     },
     "commission_rate": 1,
     "status": "active"
+  },
+  {
+    "id": "c1a9e7b0-4d3a-4b8e-9c2f-5e8a1b2c3d01",
+    "tenant_name": "Shema'u Tech Gadgets",
+    "category": "Printers, Laptops, Accessories, Solar & Power",
+    "description": "Printers, laptops, accessories, and solar & power equipment in Rimi LGA, Katsina State.",
+    "photos": [],
+    "referral_code": "SHEMAU01",
+    "contact_info": {
+      "owner_name": "Shema'u Umar",
+      "phone": "+2349079804644",
+      "whatsapp": "+2349079804644",
+      "location": "Rimi LGA, Katsina State",
+      "facebook": "Shema'u Danjume",
+      "trial_days": 30,
+      "trial_status": "Trial (30 days)",
+      "review_date": "11 January 2027",
+      "no_price_mode": true,
+      "custom_gallery_only": true,
+      "hitech_whatsapp": "09166241953"
+    },
+    "invoicing_enabled": false,
+    "assigned_by": "master",
+    "commission_rate": 1,
+    "status": "active"
   }
 ]

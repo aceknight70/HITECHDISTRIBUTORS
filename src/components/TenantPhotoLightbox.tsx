@@ -20,6 +20,8 @@ interface TenantPhotoLightboxProps {
   onClose: () => void;
   isEditable?: boolean;
   tenantName?: string;
+  useMockupFallback?: boolean;
+  slotLabel?: string;
   onReplacePhoto?: (slotIndex: number, newPhotoUrl: string) => Promise<void> | void;
   onResetToMockup?: (slotIndex: number) => Promise<void> | void;
 }
@@ -31,12 +33,15 @@ export default function TenantPhotoLightbox({
   onClose,
   isEditable = false,
   tenantName,
+  useMockupFallback = true,
+  slotLabel = "Showcase Slot",
   onReplacePhoto,
   onResetToMockup
 }: TenantPhotoLightboxProps) {
   const [currentIndex, setCurrentIndex] = useState(initialIndex);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadSuccess, setUploadSuccess] = useState<string | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const [showUrlInput, setShowUrlInput] = useState(false);
   const [urlInput, setUrlInput] = useState("");
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -69,8 +74,9 @@ export default function TenantPhotoLightbox({
 
   if (!isOpen || photos.length === 0) return null;
 
-  const currentPhoto = photos[currentIndex] || DEFAULT_30_SLOT_MOCKUPS[currentIndex] || DEFAULT_30_SLOT_MOCKUPS[0];
-  const isDefaultMockup = currentPhoto === DEFAULT_30_SLOT_MOCKUPS[currentIndex];
+  const rawPhoto = photos[currentIndex] || "";
+  const currentPhoto = rawPhoto || (useMockupFallback ? (DEFAULT_30_SLOT_MOCKUPS[currentIndex] || DEFAULT_30_SLOT_MOCKUPS[0]) : "");
+  const isDefaultMockup = useMockupFallback && currentPhoto === DEFAULT_30_SLOT_MOCKUPS[currentIndex];
 
   const handleNext = () => {
     setCurrentIndex((prev) => (prev + 1) % photos.length);
@@ -132,7 +138,7 @@ export default function TenantPhotoLightbox({
       setTimeout(() => setUploadSuccess(null), 3500);
     } catch (err: any) {
       console.error("Upload error:", err);
-      alert("Failed to upload photo. Please try again.");
+      setUploadError("Failed to upload photo. Please try again.");
     } finally {
       setIsUploading(false);
       e.target.value = "";
@@ -144,6 +150,7 @@ export default function TenantPhotoLightbox({
     if (!urlInput.trim()) return;
 
     setIsUploading(true);
+    setUploadError(null);
     try {
       if (onReplacePhoto) {
         await onReplacePhoto(currentIndex, urlInput.trim());
@@ -153,7 +160,7 @@ export default function TenantPhotoLightbox({
       setShowUrlInput(false);
       setUrlInput("");
     } catch (err) {
-      alert("Failed to update photo URL.");
+      setUploadError("Failed to update photo URL.");
     } finally {
       setIsUploading(false);
     }
@@ -162,7 +169,7 @@ export default function TenantPhotoLightbox({
   const handleReset = async () => {
     if (onResetToMockup) {
       await onResetToMockup(currentIndex);
-      setUploadSuccess(`Slot ${currentIndex + 1} reset to default mockup.`);
+      setUploadSuccess(useMockupFallback ? `Slot ${currentIndex + 1} reset to default mockup.` : `Slot ${currentIndex + 1} cleared.`);
       setTimeout(() => setUploadSuccess(null), 3000);
     }
   };
@@ -191,23 +198,25 @@ export default function TenantPhotoLightbox({
           <div className="flex flex-col">
             <div className="flex items-center gap-2">
               <span className="text-xs sm:text-sm font-black tracking-wider uppercase text-white">
-                {currentIndex === 0 ? "Cover Photo (Slot 1)" : `Showcase Slot ${currentIndex + 1}`}
+                {currentIndex === 0 && useMockupFallback ? "Cover Photo (Slot 1)" : `${slotLabel} ${currentIndex + 1}`}
               </span>
               {isEditable && (
                 <span
                   className={`text-[9px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full border ${
-                    isDefaultMockup
+                    !currentPhoto
+                      ? "bg-slate-800 text-slate-400 border-slate-700"
+                      : isDefaultMockup
                       ? "bg-slate-800 text-slate-400 border-slate-700"
                       : "bg-emerald-950 text-emerald-300 border-emerald-600 shadow-sm"
                   }`}
                 >
-                  {isDefaultMockup ? "Mockup" : "Custom Photo"}
+                  {!currentPhoto ? "Empty" : isDefaultMockup ? "Mockup" : "Custom Photo"}
                 </span>
               )}
             </div>
             {tenantName && (
               <span className="text-[11px] text-slate-400 font-medium">
-                {tenantName}'s Space
+                {tenantName}
               </span>
             )}
           </div>
@@ -231,36 +240,49 @@ export default function TenantPhotoLightbox({
         onClick={(e) => e.stopPropagation()}
       >
         {/* Previous Button */}
-        <button
-          onClick={handlePrev}
-          className="absolute left-1 sm:left-4 z-20 w-11 h-11 sm:w-14 sm:h-14 rounded-full bg-slate-900/85 hover:bg-emerald-600 text-white flex items-center justify-center border border-slate-700 hover:border-emerald-400 shadow-2xl transition-all hover:scale-110 active:scale-95 cursor-pointer backdrop-blur-sm"
-          title="Previous photo (←)"
-        >
-          <ChevronLeft className="w-6 h-6 sm:w-8 sm:h-8" />
-        </button>
+        {photos.length > 1 && (
+          <button
+            onClick={handlePrev}
+            className="absolute left-1 sm:left-4 z-20 w-11 h-11 sm:w-14 sm:h-14 rounded-full bg-slate-900/85 hover:bg-emerald-600 text-white flex items-center justify-center border border-slate-700 hover:border-emerald-400 shadow-2xl transition-all hover:scale-110 active:scale-95 cursor-pointer backdrop-blur-sm"
+            title="Previous photo (←)"
+          >
+            <ChevronLeft className="w-6 h-6 sm:w-8 sm:h-8" />
+          </button>
+        )}
 
-        {/* Full Image */}
+        {/* Full Image - Always uncropped (object-contain) */}
         <div className="w-full h-full flex items-center justify-center p-2 sm:p-4">
-          <img
-            key={currentPhoto}
-            src={currentPhoto}
-            alt={`Showcase slot ${currentIndex + 1}`}
-            className="max-w-full max-h-[68dvh] sm:max-h-[74dvh] object-contain rounded-2xl shadow-[0_0_50px_rgba(0,0,0,0.95)] border border-slate-800 transition-all duration-200 animate-fade-in"
-            onError={(e) => {
-              (e.target as HTMLImageElement).src =
-                DEFAULT_30_SLOT_MOCKUPS[currentIndex] || DEFAULT_30_SLOT_MOCKUPS[0];
-            }}
-          />
+          {currentPhoto ? (
+            <img
+              key={currentPhoto}
+              src={currentPhoto}
+              alt={`${slotLabel} ${currentIndex + 1}`}
+              className="max-w-full max-h-[68dvh] sm:max-h-[74dvh] object-contain rounded-2xl shadow-[0_0_50px_rgba(0,0,0,0.95)] border border-slate-800 transition-all duration-200 animate-fade-in"
+              onError={(e) => {
+                if (useMockupFallback) {
+                  (e.target as HTMLImageElement).src =
+                    DEFAULT_30_SLOT_MOCKUPS[currentIndex] || DEFAULT_30_SLOT_MOCKUPS[0];
+                }
+              }}
+            />
+          ) : (
+            <div className="w-64 h-64 rounded-2xl bg-slate-900 border border-dashed border-slate-700 flex flex-col items-center justify-center gap-2 text-slate-400">
+              <ImageIcon className="w-10 h-10 text-slate-600" />
+              <span className="text-xs font-mono">No photo in slot {currentIndex + 1} yet</span>
+            </div>
+          )}
         </div>
 
         {/* Next Button */}
-        <button
-          onClick={handleNext}
-          className="absolute right-1 sm:right-4 z-20 w-11 h-11 sm:w-14 sm:h-14 rounded-full bg-slate-900/85 hover:bg-emerald-600 text-white flex items-center justify-center border border-slate-700 hover:border-emerald-400 shadow-2xl transition-all hover:scale-110 active:scale-95 cursor-pointer backdrop-blur-sm"
-          title="Next photo (→)"
-        >
-          <ChevronRight className="w-6 h-6 sm:w-8 sm:h-8" />
-        </button>
+        {photos.length > 1 && (
+          <button
+            onClick={handleNext}
+            className="absolute right-1 sm:right-4 z-20 w-11 h-11 sm:w-14 sm:h-14 rounded-full bg-slate-900/85 hover:bg-emerald-600 text-white flex items-center justify-center border border-slate-700 hover:border-emerald-400 shadow-2xl transition-all hover:scale-110 active:scale-95 cursor-pointer backdrop-blur-sm"
+            title="Next photo (→)"
+          >
+            <ChevronRight className="w-6 h-6 sm:w-8 sm:h-8" />
+          </button>
+        )}
       </div>
 
       {/* Bottom Bar: Action & Position Navigation Strip */}
@@ -274,6 +296,11 @@ export default function TenantPhotoLightbox({
             <span className="font-bold">{uploadSuccess}</span>
           </div>
         )}
+        {uploadError && (
+          <div className="p-2.5 bg-red-950 border border-red-500 text-red-300 rounded-xl text-xs font-mono text-center">
+            {uploadError}
+          </div>
+        )}
 
         {isEditable ? (
           /* Tenant Edit Controls (Replace Photo directly from large view) */
@@ -285,20 +312,20 @@ export default function TenantPhotoLightbox({
                   <span>Slot #{currentIndex + 1} Review & Actions</span>
                 </span>
                 <span className="text-[10px] text-slate-400 font-mono hidden sm:inline">
-                  {isDefaultMockup ? "(Default Mockup)" : "(Your Uploaded Photo)"}
+                  {!currentPhoto ? "(Empty)" : isDefaultMockup ? "(Default Mockup)" : "(Uploaded Photo)"}
                 </span>
               </div>
 
               {/* Action Buttons */}
               <div className="flex items-center gap-2 flex-wrap">
-                {!isDefaultMockup && (
+                {!isDefaultMockup && currentPhoto && onResetToMockup && (
                   <button
                     onClick={handleReset}
                     className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-red-400 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 border border-slate-700 cursor-pointer"
-                    title="Reset this slot to standard mockup placeholder"
+                    title={useMockupFallback ? "Reset this slot to standard mockup placeholder" : "Clear this slot photo"}
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
-                    <span>Reset to Mockup</span>
+                    <span>{useMockupFallback ? "Reset to Mockup" : "Clear Slot"}</span>
                   </button>
                 )}
 
@@ -373,34 +400,45 @@ export default function TenantPhotoLightbox({
           </div>
         )}
 
-        {/* Mini 30-Slot Thumbnail Strip for quick jumping */}
-        <div className="flex gap-1.5 overflow-x-auto py-1 px-1 scrollbar-none items-center justify-start sm:justify-center">
-          {photos.map((p, i) => (
-            <button
-              key={i}
-              onClick={() => {
-                setCurrentIndex(i);
-                setUploadSuccess(null);
-                setShowUrlInput(false);
-              }}
-              className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg overflow-hidden flex-shrink-0 border-2 transition-all cursor-pointer ${
-                i === currentIndex
-                  ? "border-emerald-400 scale-110 shadow-[0_0_10px_rgba(16,185,129,0.6)]"
-                  : "border-slate-800 opacity-60 hover:opacity-100"
-              }`}
-              title={`Jump to slot ${i + 1}`}
-            >
-              <img
-                src={p || DEFAULT_30_SLOT_MOCKUPS[i]}
-                alt=""
-                className="w-full h-full object-cover"
-                onError={(e) => {
-                  (e.target as HTMLImageElement).src = DEFAULT_30_SLOT_MOCKUPS[i] || DEFAULT_30_SLOT_MOCKUPS[0];
-                }}
-              />
-            </button>
-          ))}
-        </div>
+        {/* Mini Thumbnail Strip for quick jumping */}
+        {photos.length > 1 && (
+          <div className="flex gap-1.5 overflow-x-auto py-1 px-1 scrollbar-none items-center justify-start sm:justify-center">
+            {photos.map((p, i) => {
+              const thumbSrc = p || (useMockupFallback ? DEFAULT_30_SLOT_MOCKUPS[i] : "");
+              return (
+                <button
+                  key={i}
+                  onClick={() => {
+                    setCurrentIndex(i);
+                    setUploadSuccess(null);
+                    setShowUrlInput(false);
+                  }}
+                  className={`w-8 h-8 rounded-lg overflow-hidden flex-shrink-0 border-2 bg-slate-950 flex items-center justify-center transition-all cursor-pointer ${
+                    i === currentIndex
+                      ? "border-emerald-400 scale-110 shadow-[0_0_10px_rgba(16,185,129,0.6)]"
+                      : "border-slate-800 opacity-60 hover:opacity-100"
+                  }`}
+                  title={`Jump to ${slotLabel.toLowerCase()} ${i + 1}`}
+                >
+                  {thumbSrc ? (
+                    <img
+                      src={thumbSrc}
+                      alt=""
+                      className="w-full h-full object-contain"
+                      onError={(e) => {
+                        if (useMockupFallback) {
+                          (e.target as HTMLImageElement).src = DEFAULT_30_SLOT_MOCKUPS[i] || DEFAULT_30_SLOT_MOCKUPS[0];
+                        }
+                      }}
+                    />
+                  ) : (
+                    <span className="text-[9px] font-mono text-slate-500">{i + 1}</span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );

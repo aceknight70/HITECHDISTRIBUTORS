@@ -193,7 +193,7 @@ export default function CooperativeDesk({ onClose }: CooperativeDeskProps) {
     try {
       const res = await db.hitechCoopLogin(code, pin);
       if (!res.ok) {
-        setLoginError(res.message || "Invalid cooperative code or PIN.");
+        setLoginError(db.formatConnectionErrorMessage(res.message, "Invalid cooperative code or PIN."));
         setIsLocked(Boolean(res.locked));
         setLockedUntil(res.locked ? res.locked_until || null : null);
         return;
@@ -211,6 +211,10 @@ export default function CooperativeDesk({ onClose }: CooperativeDeskProps) {
       setIsLocked(false);
       setLockedUntil(null);
       await fetchRequests(sessionObj.code, pin);
+    } catch (err: any) {
+      setLoginError(db.formatConnectionErrorMessage(err?.message, "Cannot reach the server. Check your connection."));
+      setIsLocked(false);
+      setLockedUntil(null);
     } finally {
       setLoginLoading(false);
     }

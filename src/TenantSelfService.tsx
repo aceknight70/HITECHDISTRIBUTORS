@@ -34,8 +34,11 @@ import LockoutCountdownBanner, { useLockoutRemainingSeconds } from "./components
 interface TenantSelfServiceProps {
   initialTenant?: HubTenant | null;
   currentSessionTenant?: HubTenant | null;
+  adminSession?: db.HiTechSession | null;
+  initialTab?: "gallery" | "products" | "orders" | "earnings" | "settings";
   onClose: () => void;
   onTenantUpdated?: (updated: HubTenant) => void;
+  onProductUpdated?: (tenantId: string) => void;
   onOpenStorefront?: (tenant: HubTenant) => void;
   onAuthenticated?: (tenant: HubTenant) => void;
   onLogout?: () => void;
@@ -44,20 +47,34 @@ interface TenantSelfServiceProps {
 export default function TenantSelfService({
   initialTenant,
   currentSessionTenant,
+  adminSession,
+  initialTab,
   onClose,
   onTenantUpdated,
+  onProductUpdated,
   onOpenStorefront,
   onAuthenticated,
   onLogout
 }: TenantSelfServiceProps) {
-  // If user is already authenticated in this session for initialTenant (or no specific tenant requested)
-  const isAlreadyAuthenticatedForTarget = currentSessionTenant && (!initialTenant || currentSessionTenant.id === initialTenant.id);
-  const isCrossTenantMismatch = currentSessionTenant && initialTenant && currentSessionTenant.id !== initialTenant.id;
+  const adminRole = (adminSession?.role || "").toLowerCase();
+  const isAdminManaged = Boolean(
+    adminSession && (adminRole === "master" || adminRole === "manager") && initialTenant
+  );
+
+  // If user is already authenticated in this session for initialTenant (or opened by Master/Manager)
+  const isAlreadyAuthenticatedForTarget =
+    isAdminManaged ||
+    (currentSessionTenant && (!initialTenant || currentSessionTenant.id === initialTenant.id));
+  const isCrossTenantMismatch =
+    !isAdminManaged &&
+    Boolean(currentSessionTenant && initialTenant && currentSessionTenant.id !== initialTenant.id);
 
   // Authentication & Access Control state - strictly isolated
   const [targetTenant, setTargetTenant] = useState<HubTenant | null>(initialTenant || null);
   const [authenticatedTenant, setAuthenticatedTenant] = useState<HubTenant | null>(
-    isAlreadyAuthenticatedForTarget ? currentSessionTenant : null
+    isAdminManaged
+      ? (initialTenant || null)
+      : (isAlreadyAuthenticatedForTarget ? currentSessionTenant || null : null)
   );
   const [inputPin, setInputPin] = useState("");
   const [selectedTenantId, setSelectedTenantId] = useState(initialTenant ? initialTenant.id : "");
@@ -79,6 +96,9 @@ export default function TenantSelfService({
     tenant_name: "",
     category: "",
     description: "",
+    owner_name: "",
+    location: "",
+    facebook: "",
     whatsapp: "",
     phone: "",
     email: "",
@@ -99,7 +119,9 @@ export default function TenantSelfService({
   }, []);
 
   // Active Tab
-  const [activeTab, setActiveTab] = useState<"gallery" | "products" | "orders" | "earnings" | "settings">("gallery");
+  const [activeTab, setActiveTab] = useState<"gallery" | "products" | "orders" | "earnings" | "settings">(
+    initialTab || "gallery"
+  );
 
   // Gallery state (30 slots)
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
@@ -121,6 +143,7 @@ export default function TenantSelfService({
     description: string;
     category: string;
     photo_url: string;
+    photos: string[];
     in_stock: boolean;
   }>({
     product_name: "",
@@ -129,8 +152,11 @@ export default function TenantSelfService({
     description: "",
     category: "",
     photo_url: "",
+    photos: [],
     in_stock: true
   });
+  const [productPhotoUrlDraft, setProductPhotoUrlDraft] = useState("");
+  const [isUploadingProductPhotos, setIsUploadingProductPhotos] = useState(false);
   const [productSaveError, setProductSaveError] = useState("");
 
   // Orders state - strictly isolated to current tenant
@@ -140,6 +166,14 @@ export default function TenantSelfService({
   // Earnings state
   const [commissions, setCommissions] = useState<HubTenantCommission[]>([]);
   const [loadingCommissions, setLoadingCommissions] = useState(false);
+
+  useEffect(() => {
+    if (isAdminManaged && initialTenant) {
+      setAuthenticatedTenant(initialTenant);
+      setTargetTenant(initialTenant);
+      if (initialTab) setActiveTab(initialTab);
+    }
+  }, [isAdminManaged, initialTenant, initialTab]);
 
   // Load tenant data and profile settings when authenticated
   useEffect(() => {
@@ -151,19 +185,22 @@ export default function TenantSelfService({
         tenant_name: authenticatedTenant.tenant_name || "",
         category: authenticatedTenant.category || "",
         description: authenticatedTenant.description || "",
+        owner_name: authenticatedTenant.contact_info?.owner_name || "",
+        location: authenticatedTenant.contact_info?.location || "",
+        facebook: authenticatedTenant.contact_info?.facebook || "",
         whatsapp: authenticatedTenant.contact_info?.whatsapp || "",
         phone: authenticatedTenant.contact_info?.phone || "",
         email: authenticatedTenant.contact_info?.email || "",
         pixel_id: authenticatedTenant.pixel_id || ""
       });
     }
-  }, [authenticatedTenant]);
+  }, [authenticatedTenant?.id]);
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!authenticatedTenant) return;
     if (!profileForm.tenant_name.trim()) {
-      alert("Storefront Name is required.");
+      setProfileSaveSuccess(null);
       return;
     }
 
@@ -173,6 +210,10 @@ export default function TenantSelfService({
       category: profileForm.category.trim() || authenticatedTenant.category,
       description: profileForm.description.trim(),
       contact_info: {
+        ...(authenticatedTenant.contact_info || {}),
+        owner_name: profileForm.owner_name.trim() || undefined,
+        location: profileForm.location.trim() || undefined,
+        facebook: profileForm.facebook.trim() || undefined,
         whatsapp: profileForm.whatsapp.trim(),
         phone: profileForm.phone.trim(),
         email: profileForm.email.trim()
@@ -295,7 +336,7 @@ export default function TenantSelfService({
         if (onAuthenticated) onAuthenticated(matched);
         setLoginError("");
       } else {
-        setLoginError(res.message || "Invalid credentials. Access denied.");
+        setLoginError(db.formatConnectionErrorMessage(res.message, "Invalid credentials. Access denied."));
         if (res.locked) {
           setIsLocked(true);
           setLockedUntil(res.locked_until || null);
@@ -304,8 +345,8 @@ export default function TenantSelfService({
           setLockedUntil(null);
         }
       }
-    } catch (err) {
-      setLoginError("Error verifying PIN. Please try again.");
+    } catch (err: any) {
+      setLoginError(db.formatConnectionErrorMessage(err?.message, "Cannot reach the server. Check your connection."));
     } finally {
       setIsVerifying(false);
     }
@@ -368,9 +409,10 @@ export default function TenantSelfService({
 
   const handleResetSlotToDefault = async (slotIndex: number) => {
     if (!authenticatedTenant) return;
-    const defaultMockup = DEFAULT_30_SLOT_MOCKUPS[slotIndex] || DEFAULT_30_SLOT_MOCKUPS[0];
+    const isCustomOnly = db.isCustomGalleryOnlyTenant(authenticatedTenant);
+    const defaultVal = isCustomOnly ? "" : (DEFAULT_30_SLOT_MOCKUPS[slotIndex] || DEFAULT_30_SLOT_MOCKUPS[0]);
     const currentPhotos = [...authenticatedTenant.photos];
-    currentPhotos[slotIndex] = defaultMockup;
+    currentPhotos[slotIndex] = defaultVal;
 
     const updatedTenant: HubTenant = {
       ...authenticatedTenant,
@@ -381,7 +423,7 @@ export default function TenantSelfService({
     await db.saveHubTenant(updatedTenant);
     if (onTenantUpdated) onTenantUpdated(updatedTenant);
 
-    setGallerySaveNotice(`Slot ${slotIndex + 1} reset to default mockup.`);
+    setGallerySaveNotice(isCustomOnly ? `Slot ${slotIndex + 1} cleared.` : `Slot ${slotIndex + 1} reset to default mockup.`);
     setTimeout(() => setGallerySaveNotice(null), 3000);
     setReplacingSlotIndex(null);
   };
@@ -406,12 +448,56 @@ export default function TenantSelfService({
       const publicUrl = await uploadToSupabaseStorage(file);
       await handleSaveSlotPhoto(publicUrl);
     } catch (err: any) {
-      alert("Failed to upload image. Please try pasting an image URL instead.");
+      setGallerySaveNotice("Failed to upload image. Please paste an image URL instead.");
       console.error(err);
     } finally {
       setIsUploadingPhoto(false);
       e.target.value = "";
     }
+  };
+
+  const handleUploadMultipleProductFiles = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    setIsUploadingProductPhotos(true);
+    setProductSaveError("");
+    try {
+      const uploadedUrls: string[] = [];
+      for (let i = 0; i < files.length; i++) {
+        const url = await uploadToSupabaseStorage(files[i]);
+        if (url) uploadedUrls.push(url);
+      }
+      if (uploadedUrls.length > 0) {
+        setProductForm(prev => {
+          const nextPhotos = [...prev.photos];
+          uploadedUrls.forEach(u => {
+            if (!nextPhotos.includes(u)) nextPhotos.push(u);
+          });
+          return {
+            ...prev,
+            photos: nextPhotos,
+            photo_url: nextPhotos[0] || ""
+          };
+        });
+      }
+    } catch (err) {
+      setProductSaveError("Could not upload one or more photos. Please try again.");
+    } finally {
+      setIsUploadingProductPhotos(false);
+    }
+  };
+
+  const handleAddProductPhotoUrl = () => {
+    const url = productPhotoUrlDraft.trim();
+    if (!url) return;
+    setProductForm(prev => {
+      const nextPhotos = prev.photos.includes(url) ? prev.photos : [...prev.photos, url];
+      return {
+        ...prev,
+        photos: nextPhotos,
+        photo_url: nextPhotos[0] || ""
+      };
+    });
+    setProductPhotoUrlDraft("");
   };
 
   // Product CRUD
@@ -423,25 +509,45 @@ export default function TenantSelfService({
       return;
     }
 
-    const priceNum = productForm.price.trim() !== "" ? parseFloat(productForm.price) : null;
+    const noPriceMode = db.isNoPriceTenant(authenticatedTenant);
+    const customOnly = db.isCustomGalleryOnlyTenant(authenticatedTenant);
+    const combinedPhotos = [...productForm.photos];
+    if (productForm.photo_url.trim() && !combinedPhotos.includes(productForm.photo_url.trim())) {
+      combinedPhotos.unshift(productForm.photo_url.trim());
+    }
+    const cleanPhotos = combinedPhotos.filter(Boolean);
+    const primaryPhoto = cleanPhotos[0] || (customOnly ? "" : DEFAULT_30_SLOT_MOCKUPS[0]);
+
+    const priceNum = noPriceMode
+      ? null
+      : (productForm.price.trim() !== "" ? parseFloat(productForm.price) : null);
+    const newId =
+      productForm.id ||
+      (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `prod-${Date.now()}-${Math.random().toString(36).substring(6)}`);
+
     const newOrUpdated: HubTenantProduct = {
-      id: productForm.id || `prod-${Date.now()}-${Math.random().toString(36).substring(6)}`,
+      id: newId,
       tenant_id: authenticatedTenant.id,
       product_name: productForm.product_name.trim(),
       price: priceNum,
       unit: productForm.unit || "piece",
       description: productForm.description.trim(),
       category: productForm.category.trim() || authenticatedTenant.category,
-      photo_url: productForm.photo_url.trim() || DEFAULT_30_SLOT_MOCKUPS[0],
+      photo_url: primaryPhoto,
+      photos: cleanPhotos,
       in_stock: productForm.in_stock,
-      date_added: new Date().toISOString()
+      date_added: editingProduct?.date_added || new Date().toISOString()
     };
 
     await db.saveTenantProduct(newOrUpdated);
     await loadTenantProducts(authenticatedTenant.id);
+    if (onProductUpdated) onProductUpdated(authenticatedTenant.id);
 
     setIsAddingProduct(false);
     setEditingProduct(null);
+    setProductPhotoUrlDraft("");
     setProductForm({
       product_name: "",
       price: "",
@@ -449,6 +555,7 @@ export default function TenantSelfService({
       description: "",
       category: "",
       photo_url: "",
+      photos: [],
       in_stock: true
     });
     setProductSaveError("");
@@ -458,15 +565,17 @@ export default function TenantSelfService({
     const updated = { ...product, in_stock: !product.in_stock };
     await db.saveTenantProduct(updated);
     setProducts(prev => prev.map(p => p.id === product.id ? updated : p));
+    if (authenticatedTenant && onProductUpdated) onProductUpdated(authenticatedTenant.id);
   };
 
   const handleDeleteProduct = async (productId: string, productName: string) => {
     if (!window.confirm(`Are you sure you want to delete "${productName}" from your storefront catalogue?`)) {
       return;
     }
-    await db.deleteTenantProduct(productId);
+    await db.deleteTenantProduct(productId, authenticatedTenant?.id);
     if (authenticatedTenant) {
       await loadTenantProducts(authenticatedTenant.id);
+      if (onProductUpdated) onProductUpdated(authenticatedTenant.id);
     }
   };
 
@@ -619,7 +728,7 @@ export default function TenantSelfService({
                   style={{ backgroundColor: "#ffffff", color: "#0f172a" }}
                 >
                   <option value="">-- Select Your Storefront --</option>
-                  {allTenantsList.filter(t => t.status === 'active').map(t => (
+                  {allTenantsList.filter(t => t.status === 'active' || t.status === 'trial').map(t => (
                     <option key={t.id} value={t.id}>
                       {t.tenant_name} ({t.referral_code})
                     </option>
@@ -716,34 +825,48 @@ export default function TenantSelfService({
     );
   }
 
+  const customGalleryOnly = db.isCustomGalleryOnlyTenant(authenticatedTenant);
+  const noPriceMode = db.isNoPriceTenant(authenticatedTenant);
+  const uploadedGalleryCount = authenticatedTenant.photos.filter((p, i) =>
+    customGalleryOnly
+      ? Boolean(p && p.trim() !== "" && !DEFAULT_30_SLOT_MOCKUPS.includes(p))
+      : p !== DEFAULT_30_SLOT_MOCKUPS[i]
+  ).length;
+
   // Render Full Dashboard once authenticated
   return (
     <div className="fixed inset-0 z-[2400] w-full h-[100dvh] max-h-[100dvh] overflow-y-auto bg-slate-950 text-slate-100 flex flex-col font-sans select-text">
       {/* Header */}
-      <header className="sticky top-0 z-40 bg-slate-900/95 backdrop-blur-md border-b border-slate-800 px-4 py-3 shadow-xl flex items-center justify-between">
+      <header className="sticky top-0 z-40 bg-slate-900/95 backdrop-blur-md border-b border-slate-800 px-4 py-3 shadow-xl flex items-center justify-between gap-2">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-full overflow-hidden border-2 border-emerald-500 bg-slate-800 flex-shrink-0 flex items-center justify-center">
+          <div className="w-10 h-10 rounded-full overflow-hidden border-2 border-emerald-500 bg-slate-950 flex-shrink-0 flex items-center justify-center">
             {authenticatedTenant.photos && authenticatedTenant.photos[0] ? (
-              <img src={authenticatedTenant.photos[0]} alt="" className="w-full h-full object-cover" />
+              <img src={authenticatedTenant.photos[0]} alt="" className="w-full h-full object-contain" />
             ) : (
               <Store className="w-5 h-5 text-emerald-400" />
             )}
           </div>
           <div className="min-w-0">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <h2 className="text-sm sm:text-base font-black text-white uppercase truncate">
                 {authenticatedTenant.tenant_name}
               </h2>
               <span className="text-[9px] bg-emerald-950 text-emerald-400 border border-emerald-800 px-2 py-0.5 rounded-full font-bold uppercase tracking-wider hidden sm:inline-block">
-                Merchant Owner
+                {isAdminManaged ? `Admin Mode (${adminSession?.role})` : "Merchant Owner"}
               </span>
             </div>
-            <div className="flex items-center gap-2 text-[10px] font-mono text-white">
+            <div className="flex items-center gap-2 text-[10px] font-mono text-white flex-wrap">
               <span>Code: <strong className="text-white font-bold">{authenticatedTenant.referral_code}</strong></span>
               <span className="text-slate-500">•</span>
-              <span className="text-emerald-400 font-semibold flex items-center gap-1">🔒 Verified Owner</span>
-              <span className="text-slate-500">•</span>
-              <span>Comm: <strong className="text-white">{authenticatedTenant.commission_rate ?? 1.0}%</strong></span>
+              <span className="text-emerald-400 font-semibold flex items-center gap-1">
+                {isAdminManaged ? `🛠 Managing as ${adminSession?.name}` : "🔒 Verified Owner"}
+              </span>
+              {!noPriceMode && (
+                <>
+                  <span className="text-slate-500">•</span>
+                  <span>Comm: <strong className="text-white">{authenticatedTenant.commission_rate ?? 1.0}%</strong></span>
+                </>
+              )}
               {authenticatedTenant.pixel_id && (
                 <>
                   <span className="text-slate-500">•</span>
@@ -754,7 +877,7 @@ export default function TenantSelfService({
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-shrink-0">
           {/* Copy My Link Header Button */}
           <button
             onClick={() => {
@@ -774,7 +897,7 @@ export default function TenantSelfService({
             <button
               onClick={() => onOpenStorefront(authenticatedTenant)}
               className="px-3 py-1.5 rounded-lg bg-emerald-950 hover:bg-emerald-900 text-emerald-400 border border-emerald-800/80 text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5 transition-colors cursor-pointer"
-              title="Preview how customers see your storefront"
+              title="Preview how customers see this storefront"
             >
               <ExternalLink className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">View Live</span> Storefront
@@ -782,6 +905,10 @@ export default function TenantSelfService({
           )}
           <button
             onClick={() => {
+              if (isAdminManaged) {
+                onClose();
+                return;
+              }
               setAuthenticatedTenant(null);
               setInputPin("");
               if (onLogout) onLogout();
@@ -789,10 +916,10 @@ export default function TenantSelfService({
             }}
             className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-red-500 hover:text-red-400 border border-red-900/60 text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5 transition-colors cursor-pointer"
             style={{ color: "#ef4444" }}
-            title="Log out of tenant workspace"
+            title={isAdminManaged ? "Return to Admin Hub" : "Log out of tenant workspace"}
           >
-            <LogOut className="w-3.5 h-3.5 text-red-500" />
-            <span className="hidden sm:inline font-bold">Log Out</span>
+            {isAdminManaged ? <X className="w-3.5 h-3.5 text-red-500" /> : <LogOut className="w-3.5 h-3.5 text-red-500" />}
+            <span className="hidden sm:inline font-bold">{isAdminManaged ? "Close" : "Log Out"}</span>
           </button>
         </div>
       </header>
@@ -930,16 +1057,22 @@ export default function TenantSelfService({
               <div>
                 <h3 className="text-base font-black text-white uppercase tracking-wider flex items-center gap-2">
                   <Camera className="w-5 h-5 text-white" />
-                  <span className="text-white">30-Slot Storefront Photo Showcase</span>
+                  <span className="text-white">
+                    {customGalleryOnly ? "Storefront Photo Gallery (30 Upload Slots)" : "30-Slot Storefront Photo Showcase"}
+                  </span>
                 </h3>
                 <p className="text-xs text-white/90 mt-1 leading-relaxed">
-                  Every rented space starts complete with all 30 slots pre-filled with high-grade mockups. Tap any individual slot to replace it with your own real product or brand photo. Unreplaced slots continue to show their default mockup so your storefront always looks full and professional.
+                  {customGalleryOnly
+                    ? "Upload real photos for this storefront. Visitors only see photos you have uploaded — empty slots stay hidden on the live shop."
+                    : "Every rented space starts complete with all 30 slots pre-filled with high-grade mockups. Tap any individual slot to replace it with your own real product or brand photo. Unreplaced slots continue to show their default mockup so your storefront always looks full and professional."}
                 </p>
               </div>
               <div className="bg-slate-950 px-4 py-2.5 rounded-xl border border-slate-700 flex items-center gap-3 flex-shrink-0 shadow-sm">
-                <span className="text-[10px] uppercase font-bold text-white">Customized Slots</span>
+                <span className="text-[10px] uppercase font-bold text-white">
+                  {customGalleryOnly ? "Uploaded Photos" : "Customized Slots"}
+                </span>
                 <span className="text-sm font-mono font-bold text-white">
-                  {authenticatedTenant.photos.filter((p, i) => p !== DEFAULT_30_SLOT_MOCKUPS[i]).length} / 30
+                  {uploadedGalleryCount} / 30
                 </span>
               </div>
             </div>
@@ -947,7 +1080,8 @@ export default function TenantSelfService({
             {/* 30 Slots Grid */}
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3.5">
               {authenticatedTenant.photos.map((photoUrl, idx) => {
-                const isDefault = photoUrl === DEFAULT_30_SLOT_MOCKUPS[idx];
+                const isEmptySlot = !photoUrl || photoUrl.trim() === "";
+                const isDefault = !customGalleryOnly && photoUrl === DEFAULT_30_SLOT_MOCKUPS[idx];
                 const isSlotBeingReplaced = replacingSlotIndex === idx;
 
                 return (
@@ -966,29 +1100,40 @@ export default function TenantSelfService({
                       </span>
                       <span
                         className={`text-[8px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded ${
-                          isDefault
+                          isEmptySlot
+                            ? "bg-slate-800 text-slate-400"
+                            : isDefault
                             ? "bg-slate-800 text-slate-400"
                             : "bg-emerald-950 text-emerald-400 border border-emerald-800/60"
                         }`}
                       >
-                        {isDefault ? "Mockup" : "Custom"}
+                        {isEmptySlot ? "Empty" : isDefault ? "Mockup" : "Uploaded"}
                       </span>
                     </div>
 
                     {/* Image Preview - Tapping opens full-screen lightbox at full size */}
                     <div
                       onClick={() => setLightboxIndex(idx)}
-                      className="relative aspect-square bg-slate-950 overflow-hidden group cursor-pointer"
+                      className="relative aspect-square bg-slate-950 overflow-hidden group cursor-pointer flex items-center justify-center p-1"
                       title="Tap to review photo at full size"
                     >
-                      <img
-                        src={photoUrl}
-                        alt={`Slot ${idx + 1}`}
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                        onError={e => {
-                          (e.target as HTMLImageElement).src = DEFAULT_30_SLOT_MOCKUPS[idx] || DEFAULT_30_SLOT_MOCKUPS[0];
-                        }}
-                      />
+                      {!isEmptySlot ? (
+                        <img
+                          src={photoUrl}
+                          alt={`Slot ${idx + 1}`}
+                          className={`w-full h-full ${customGalleryOnly ? "object-contain" : "object-cover"} group-hover:scale-105 transition-transform duration-300`}
+                          onError={e => {
+                            if (!customGalleryOnly) {
+                              (e.target as HTMLImageElement).src = DEFAULT_30_SLOT_MOCKUPS[idx] || DEFAULT_30_SLOT_MOCKUPS[0];
+                            }
+                          }}
+                        />
+                      ) : (
+                        <div className="flex flex-col items-center justify-center gap-1 text-slate-500 text-center px-2">
+                          <Camera className="w-6 h-6 text-slate-600" />
+                          <span className="text-[10px] font-mono">No photo yet</span>
+                        </div>
+                      )}
                       <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center p-2 gap-1">
                         <span className="px-2.5 py-1 bg-slate-900/95 text-white rounded-lg text-[10px] font-bold uppercase tracking-wider border border-white/20 shadow-md">
                           🔍 Review Full Size
@@ -999,11 +1144,11 @@ export default function TenantSelfService({
                       </div>
                     </div>
 
-                    {/* Actions - Prominent direct 'Replace Photo' button opening phone photo picker */}
+                    {/* Actions - Prominent direct 'Upload/Replace Photo' button opening phone photo picker */}
                     <div className="p-2 bg-slate-950/90 border-t border-slate-800 flex flex-col gap-1.5">
                       <label className="w-full py-2 px-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-[11px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer transition-all shadow-md active:scale-95">
                         <Upload className="w-4 h-4" />
-                        <span>Replace Photo</span>
+                        <span>{isEmptySlot ? "Upload Photo" : "Replace Photo"}</span>
                         <input
                           type="file"
                           accept="image/*"
@@ -1026,20 +1171,20 @@ export default function TenantSelfService({
                         <button
                           onClick={() => {
                             setReplacingSlotIndex(idx);
-                            setSlotPhotoUrlInput(photoUrl);
+                            setSlotPhotoUrlInput(photoUrl || "");
                           }}
                           className="px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded text-[9px] font-bold uppercase transition-colors"
                           title="Paste image URL"
                         >
                           URL
                         </button>
-                        {!isDefault && (
+                        {!isEmptySlot && !isDefault && (
                           <button
                             onClick={() => handleResetSlotToDefault(idx)}
                             className="px-2 py-1 bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-red-400 rounded text-[9px] transition-colors"
-                            title="Reset to default mockup"
+                            title={customGalleryOnly ? "Clear slot" : "Reset to default mockup"}
                           >
-                            Reset
+                            {customGalleryOnly ? "Clear" : "Reset"}
                           </button>
                         )}
                       </div>
@@ -1056,6 +1201,7 @@ export default function TenantSelfService({
               isOpen={lightboxIndex !== null}
               onClose={() => setLightboxIndex(null)}
               isEditable={true}
+              useMockupFallback={!customGalleryOnly}
               tenantName={authenticatedTenant.tenant_name}
               onReplacePhoto={async (slotIdx, newUrl) => {
                 await handleSaveSlotPhotoByIndex(slotIdx, newUrl);
@@ -1083,15 +1229,21 @@ export default function TenantSelfService({
                   </div>
 
                   <div className="flex flex-col sm:flex-row gap-4 items-center">
-                    <div className="w-32 h-32 rounded-xl bg-slate-950 border border-slate-800 overflow-hidden flex-shrink-0">
-                      <img
-                        src={slotPhotoUrlInput || DEFAULT_30_SLOT_MOCKUPS[replacingSlotIndex]}
-                        alt="Preview"
-                        className="w-full h-full object-cover"
-                        onError={e => {
-                          (e.target as HTMLImageElement).src = DEFAULT_30_SLOT_MOCKUPS[replacingSlotIndex];
-                        }}
-                      />
+                    <div className="w-32 h-32 rounded-xl bg-slate-950 border border-slate-800 overflow-hidden flex-shrink-0 flex items-center justify-center">
+                      {(slotPhotoUrlInput || (!customGalleryOnly && DEFAULT_30_SLOT_MOCKUPS[replacingSlotIndex])) ? (
+                        <img
+                          src={slotPhotoUrlInput || DEFAULT_30_SLOT_MOCKUPS[replacingSlotIndex]}
+                          alt="Preview"
+                          className="w-full h-full object-contain"
+                          onError={e => {
+                            if (!customGalleryOnly) {
+                              (e.target as HTMLImageElement).src = DEFAULT_30_SLOT_MOCKUPS[replacingSlotIndex];
+                            }
+                          }}
+                        />
+                      ) : (
+                        <Camera className="w-8 h-8 text-slate-600" />
+                      )}
                     </div>
                     <div className="flex-1 flex flex-col gap-2 w-full">
                       <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
@@ -1119,7 +1271,7 @@ export default function TenantSelfService({
                       type="url"
                       value={slotPhotoUrlInput}
                       onChange={e => setSlotPhotoUrlInput(e.target.value)}
-                      placeholder="https://images.unsplash.com/..."
+                      placeholder="https://..."
                       className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs font-mono text-slate-900 font-medium outline-none focus:border-emerald-500 shadow-sm placeholder:text-slate-500"
                       style={{ backgroundColor: "#ffffff", color: "#0f172a" }}
                     />
@@ -1130,7 +1282,7 @@ export default function TenantSelfService({
                       onClick={() => handleResetSlotToDefault(replacingSlotIndex)}
                       className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-xs font-bold uppercase tracking-wider"
                     >
-                      Use Mockup
+                      {customGalleryOnly ? "Clear Slot" : "Use Mockup"}
                     </button>
                     <button
                       onClick={() => setReplacingSlotIndex(null)}
@@ -1158,22 +1310,24 @@ export default function TenantSelfService({
               <div>
                 <h3 className="text-base font-black text-white uppercase tracking-wider flex items-center gap-2">
                   <Box className="w-5 h-5 text-emerald-400" />
-                  <span>My Product Listings</span>
+                  <span>{isAdminManaged ? "Tenant Product Listings & Photos" : "My Product Listings"}</span>
                 </h3>
                 <p className="text-xs text-slate-400 mt-1">
-                  Manage products sold directly through your storefront. Only items with <strong>In Stock = ON</strong> are visible to public customers.
+                  Manage products and upload multiple photos per item. Only items with <strong>In Stock = ON</strong> are visible to public customers.
                 </p>
               </div>
               <button
                 onClick={() => {
                   setEditingProduct(null);
+                  setProductPhotoUrlDraft("");
                   setProductForm({
                     product_name: "",
                     price: "",
                     unit: "piece",
                     description: "",
-                    category: authenticatedTenant.category,
+                    category: noPriceMode ? "Printers" : authenticatedTenant.category,
                     photo_url: "",
+                    photos: [],
                     in_stock: true
                   });
                   setIsAddingProduct(true);
@@ -1191,7 +1345,7 @@ export default function TenantSelfService({
                 <div className="flex justify-between items-center border-b border-slate-800 pb-2">
                   <h4 className="text-xs font-black uppercase text-white flex items-center gap-2">
                     <Box className="w-4 h-4 text-emerald-400" />
-                    <span>{editingProduct ? "Edit Product" : "Add New Storefront Product"}</span>
+                    <span>{editingProduct ? `Edit Product: ${editingProduct.product_name}` : "Add New Storefront Product"}</span>
                   </h4>
                   <button
                     onClick={() => {
@@ -1214,44 +1368,52 @@ export default function TenantSelfService({
                       required
                       value={productForm.product_name}
                       onChange={e => setProductForm({ ...productForm, product_name: e.target.value })}
-                      placeholder="e.g. Crayfish, Stockfish, or Solar Inverter"
+                      placeholder="e.g. HP Smart Tank Ink-Tank Printer"
                       className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs text-slate-900 font-medium outline-none focus:border-emerald-500 shadow-sm placeholder:text-slate-500"
                       style={{ backgroundColor: "#ffffff", color: "#0f172a" }}
                     />
                   </div>
 
-                  <div>
-                    <label className="text-[10px] font-bold text-slate-300 uppercase tracking-widest block mb-1">
-                      Price (₦) — Leave blank for "Price on request"
-                    </label>
-                    <input
-                      type="number"
-                      value={productForm.price}
-                      onChange={e => setProductForm({ ...productForm, price: e.target.value })}
-                      placeholder="e.g. 4500 (blank = Price on request)"
-                      className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs text-slate-900 font-mono font-medium outline-none focus:border-emerald-500 shadow-sm placeholder:text-slate-500"
-                      style={{ backgroundColor: "#ffffff", color: "#0f172a" }}
-                    />
-                  </div>
+                  {noPriceMode ? (
+                    <div className="sm:col-span-2 p-3 bg-emerald-950/50 border border-emerald-800/70 rounded-xl text-xs text-emerald-200">
+                      <strong>No-Price Mode Active:</strong> Prices are hidden for this shop. Customers tap <strong>Ask for price</strong> to message HiTech on WhatsApp with the product title and referral code <strong>{authenticatedTenant.referral_code}</strong>.
+                    </div>
+                  ) : (
+                    <>
+                      <div>
+                        <label className="text-[10px] font-bold text-slate-300 uppercase tracking-widest block mb-1">
+                          Price (₦) — Leave blank for "Price on request"
+                        </label>
+                        <input
+                          type="number"
+                          value={productForm.price}
+                          onChange={e => setProductForm({ ...productForm, price: e.target.value })}
+                          placeholder="e.g. 4500 (blank = Price on request)"
+                          className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs text-slate-900 font-mono font-medium outline-none focus:border-emerald-500 shadow-sm placeholder:text-slate-500"
+                          style={{ backgroundColor: "#ffffff", color: "#0f172a" }}
+                        />
+                      </div>
 
-                  <div>
-                    <label className="text-[10px] font-bold text-slate-300 uppercase tracking-widest block mb-1">
-                      Unit of Measure * (Sold By)
-                    </label>
-                    <select
-                      value={productForm.unit || "piece"}
-                      onChange={e => setProductForm({ ...productForm, unit: e.target.value })}
-                      className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs text-slate-900 font-medium outline-none focus:border-emerald-500 shadow-sm cursor-pointer"
-                      style={{ backgroundColor: "#ffffff", color: "#0f172a" }}
-                    >
-                      <option value="piece">piece</option>
-                      <option value="cup">cup</option>
-                      <option value="kg">kg</option>
-                      <option value="bundle">bundle</option>
-                      <option value="pack">pack</option>
-                      <option value="litre">litre</option>
-                    </select>
-                  </div>
+                      <div>
+                        <label className="text-[10px] font-bold text-slate-300 uppercase tracking-widest block mb-1">
+                          Unit of Measure * (Sold By)
+                        </label>
+                        <select
+                          value={productForm.unit || "piece"}
+                          onChange={e => setProductForm({ ...productForm, unit: e.target.value })}
+                          className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs text-slate-900 font-medium outline-none focus:border-emerald-500 shadow-sm cursor-pointer"
+                          style={{ backgroundColor: "#ffffff", color: "#0f172a" }}
+                        >
+                          <option value="piece">piece</option>
+                          <option value="cup">cup</option>
+                          <option value="kg">kg</option>
+                          <option value="bundle">bundle</option>
+                          <option value="pack">pack</option>
+                          <option value="litre">litre</option>
+                        </select>
+                      </div>
+                    </>
+                  )}
 
                   <div className="sm:col-span-2">
                     <label className="text-[10px] font-bold text-slate-300 uppercase tracking-widest block mb-1">
@@ -1261,57 +1423,122 @@ export default function TenantSelfService({
                       type="text"
                       value={productForm.category}
                       onChange={e => setProductForm({ ...productForm, category: e.target.value })}
-                      placeholder="e.g. Cleaning, Fashion, Food, Solar"
+                      placeholder="e.g. Printers, Laptops, Accessories, Solar & Power"
                       className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs text-slate-900 font-medium outline-none focus:border-emerald-500 shadow-sm placeholder:text-slate-500"
                       style={{ backgroundColor: "#ffffff", color: "#0f172a" }}
                     />
                   </div>
 
-                  <div className="sm:col-span-2">
-                    <label className="text-[10px] font-bold text-slate-300 uppercase tracking-widest block mb-1">
-                      Product Photo URL
-                    </label>
-                    <div className="flex gap-2">
-                      <input
-                        type="url"
-                        value={productForm.photo_url}
-                        onChange={e => setProductForm({ ...productForm, photo_url: e.target.value })}
-                        placeholder="https://images.unsplash.com/..."
-                        className="flex-1 bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs font-mono text-slate-900 font-medium outline-none focus:border-emerald-500 shadow-sm placeholder:text-slate-500"
-                        style={{ backgroundColor: "#ffffff", color: "#0f172a" }}
-                      />
-                      <label className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-xs font-bold uppercase tracking-wider flex items-center gap-1 cursor-pointer">
-                        <Upload className="w-3.5 h-3.5" />
-                        <span>Upload</span>
+                  {/* Multi-Photo Product Uploader */}
+                  <div className="sm:col-span-2 bg-slate-950 border border-slate-800 rounded-xl p-3.5 flex flex-col gap-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <label className="text-[10px] font-bold text-emerald-400 uppercase tracking-widest block">
+                          Product Photos ({productForm.photos.length} uploaded — Uncropped)
+                        </label>
+                        <p className="text-[10px] text-slate-400 mt-0.5">
+                          Upload one or several photos for this product. The first photo is shown as the main cover.
+                        </p>
+                      </div>
+                      <label className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 cursor-pointer shadow">
+                        {isUploadingProductPhotos ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
+                        <span>{isUploadingProductPhotos ? "Uploading..." : "Upload Photos"}</span>
                         <input
                           type="file"
                           accept="image/*"
+                          multiple
                           className="hidden"
+                          disabled={isUploadingProductPhotos}
                           onChange={async e => {
-                            const file = e.target.files?.[0];
-                            if (file) {
-                              try {
-                                const url = await uploadToSupabaseStorage(file);
-                                setProductForm(prev => ({ ...prev, photo_url: url }));
-                              } catch (err) {
-                                alert("Failed to upload image.");
-                              }
-                            }
+                            await handleUploadMultipleProductFiles(e.target.files);
+                            e.target.value = "";
                           }}
                         />
                       </label>
                     </div>
+
+                    {/* Add by URL */}
+                    <div className="flex gap-2">
+                      <input
+                        type="url"
+                        value={productPhotoUrlDraft}
+                        onChange={e => setProductPhotoUrlDraft(e.target.value)}
+                        placeholder="Or paste an image URL (https://...) and click Add URL"
+                        className="flex-1 bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs font-mono text-slate-900 font-medium outline-none focus:border-emerald-500 shadow-sm placeholder:text-slate-500"
+                        style={{ backgroundColor: "#ffffff", color: "#0f172a" }}
+                      />
+                      <button
+                        type="button"
+                        onClick={handleAddProductPhotoUrl}
+                        disabled={!productPhotoUrlDraft.trim()}
+                        className="px-3 py-2 bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-white rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer"
+                      >
+                        + Add URL
+                      </button>
+                    </div>
+
+                    {/* Uploaded Product Photos Grid (Uncropped object-contain) */}
+                    {productForm.photos.length > 0 ? (
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
+                        {productForm.photos.map((imgUrl, photoIdx) => (
+                          <div key={`${imgUrl}-${photoIdx}`} className="bg-slate-900 border border-slate-700 rounded-lg overflow-hidden flex flex-col">
+                            <div className="aspect-[4/3] bg-slate-950 flex items-center justify-center p-1 relative">
+                              <img src={imgUrl} alt={`Product photo ${photoIdx + 1}`} className="w-full h-full object-contain" />
+                              {photoIdx === 0 && (
+                                <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[8px] font-bold uppercase">
+                                  Cover
+                                </span>
+                              )}
+                            </div>
+                            <div className="p-1.5 flex items-center justify-between gap-1 bg-slate-950 border-t border-slate-800">
+                              {photoIdx > 0 ? (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setProductForm(prev => {
+                                      const next = [...prev.photos];
+                                      const [picked] = next.splice(photoIdx, 1);
+                                      next.unshift(picked);
+                                      return { ...prev, photos: next, photo_url: next[0] || "" };
+                                    });
+                                  }}
+                                  className="px-1.5 py-0.5 bg-slate-800 hover:bg-emerald-700 text-slate-200 rounded text-[9px] font-bold uppercase cursor-pointer"
+                                >
+                                  Set Cover
+                                </button>
+                              ) : (
+                                <span className="text-[9px] text-emerald-400 font-mono px-1">Main</span>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setProductForm(prev => {
+                                    const next = prev.photos.filter((_, i) => i !== photoIdx);
+                                    return { ...prev, photos: next, photo_url: next[0] || "" };
+                                  });
+                                }}
+                                className="px-1.5 py-0.5 bg-red-950/70 hover:bg-red-900 text-red-300 rounded text-[9px] font-bold uppercase cursor-pointer"
+                              >
+                                Remove
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-[11px] text-slate-500 italic">No photos uploaded for this product yet.</p>
+                    )}
                   </div>
 
                   <div className="sm:col-span-2">
                     <label className="text-[10px] font-bold text-slate-300 uppercase tracking-widest block mb-1">
-                      Description & Specs
+                      Description & Specs (Optional)
                     </label>
                     <textarea
                       rows={3}
                       value={productForm.description}
                       onChange={e => setProductForm({ ...productForm, description: e.target.value })}
-                      placeholder="Describe what makes this item special, sizes, specs, and details..."
+                      placeholder="Optional specs or details..."
                       className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs text-slate-900 font-medium outline-none focus:border-emerald-500 shadow-sm placeholder:text-slate-500"
                       style={{ backgroundColor: "#ffffff", color: "#0f172a" }}
                     />
@@ -1326,7 +1553,7 @@ export default function TenantSelfService({
                       className="w-4 h-4 accent-emerald-500 rounded cursor-pointer"
                     />
                     <label htmlFor="in_stock" className="text-xs font-bold text-slate-200 cursor-pointer">
-                      In Stock (Visible and orderable in storefront)
+                      In Stock (Visible in storefront)
                     </label>
                   </div>
 
@@ -1349,7 +1576,8 @@ export default function TenantSelfService({
                     </button>
                     <button
                       type="submit"
-                      className="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-bold uppercase tracking-wider shadow-md"
+                      disabled={isUploadingProductPhotos}
+                      className="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white rounded-lg text-xs font-bold uppercase tracking-wider shadow-md"
                     >
                       {editingProduct ? "Update Product" : "Save Product"}
                     </button>
@@ -1369,84 +1597,100 @@ export default function TenantSelfService({
                 <Box className="w-10 h-10 text-slate-700" />
                 <h4 className="text-sm font-bold text-slate-300 uppercase">No Products Added Yet</h4>
                 <p className="text-xs text-slate-500 max-w-sm">
-                  Add items to your storefront catalogue so customers browsing your space can view prices, specs, and order via WhatsApp or HiTech Invoice.
+                  Add items to your storefront catalogue so customers browsing your space can view them.
                 </p>
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-                {products.map(prod => (
-                  <div
-                    key={prod.id}
-                    className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden p-4 flex flex-col gap-3 shadow-md"
-                  >
-                    <div className="w-full aspect-[4/3] rounded-lg overflow-hidden bg-slate-950 border border-slate-800 relative flex items-center justify-center">
-                      {prod.photo_url ? (
-                        <img src={prod.photo_url} alt="" className="w-full h-full object-cover" />
-                      ) : (
-                        <Store className="w-10 h-10 text-slate-700" />
-                      )}
-                      <button
-                        onClick={() => handleToggleProductStock(prod)}
-                        className={`absolute top-2 right-2 px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider cursor-pointer shadow-md ${
-                          prod.in_stock
-                            ? "bg-emerald-950 text-emerald-400 border border-emerald-800"
-                            : "bg-red-950 text-red-400 border border-red-800"
-                        }`}
-                      >
-                        {prod.in_stock ? "✓ In Stock" : "✕ Out of Stock"}
-                      </button>
-                    </div>
-
-                    <div className="flex-1 flex flex-col gap-1">
-                      <div className="flex items-center justify-between">
-                        <span className="text-[10px] text-emerald-400 font-mono font-bold">
-                          {prod.price 
-                            ? `₦${Number(prod.price).toLocaleString()} per ${prod.unit || "piece"}` 
-                            : `Price on request${prod.unit ? ` (per ${prod.unit})` : ""}`}
-                        </span>
-                        {prod.category && (
-                          <span className="text-[8px] bg-slate-950 text-slate-400 px-1.5 py-0.5 rounded border border-slate-800 uppercase font-mono">
-                            {prod.category}
+                {products.map(prod => {
+                  const prodPhotos = db.getProductPhotos(prod);
+                  return (
+                    <div
+                      key={prod.id}
+                      className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden p-4 flex flex-col gap-3 shadow-md"
+                    >
+                      <div className="w-full aspect-[4/3] rounded-lg overflow-hidden bg-slate-950 border border-slate-800 relative flex items-center justify-center p-1">
+                        {prodPhotos.length > 0 ? (
+                          <img src={prodPhotos[0]} alt="" className="w-full h-full object-contain" />
+                        ) : (
+                          <div className="flex flex-col items-center justify-center gap-1 text-slate-500">
+                            <Camera className="w-7 h-7 text-slate-600" />
+                            <span className="text-[10px] font-mono">No photo uploaded</span>
+                          </div>
+                        )}
+                        {prodPhotos.length > 1 && (
+                          <span className="absolute bottom-2 right-2 px-2 py-0.5 rounded bg-slate-950/90 text-emerald-300 border border-emerald-700/60 text-[9px] font-mono font-bold">
+                            {prodPhotos.length} photos
                           </span>
                         )}
+                        <button
+                          onClick={() => handleToggleProductStock(prod)}
+                          className={`absolute top-2 right-2 px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider cursor-pointer shadow-md ${
+                            prod.in_stock
+                              ? "bg-emerald-950 text-emerald-400 border border-emerald-800"
+                              : "bg-red-950 text-red-400 border border-red-800"
+                          }`}
+                        >
+                          {prod.in_stock ? "✓ In Stock" : "✕ Out of Stock"}
+                        </button>
                       </div>
-                      <h4 className="text-xs font-bold text-white line-clamp-1">{prod.product_name}</h4>
-                      {prod.description && (
-                        <p className="text-[11px] text-slate-400 line-clamp-2 leading-relaxed">{prod.description}</p>
-                      )}
-                    </div>
 
-                    <div className="pt-2 border-t border-slate-800 flex gap-2">
-                      <button
-                        onClick={() => {
-                          setEditingProduct(prod);
-                          setProductForm({
-                            id: prod.id,
-                            product_name: prod.product_name,
-                            price: prod.price ? String(prod.price) : "",
-                            unit: prod.unit || "piece",
-                            description: prod.description || "",
-                            category: prod.category || authenticatedTenant.category,
-                            photo_url: prod.photo_url || "",
-                            in_stock: prod.in_stock
-                          });
-                          setIsAddingProduct(true);
-                        }}
-                        className="flex-1 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded text-[10px] font-bold uppercase tracking-wider flex items-center justify-center gap-1"
-                      >
-                        <Edit2 className="w-3 h-3" />
-                        <span>Edit</span>
-                      </button>
-                      <button
-                        onClick={() => handleDeleteProduct(prod.id, prod.product_name)}
-                        className="p-1.5 bg-red-950/60 hover:bg-red-900 text-red-400 rounded transition-colors"
-                        title="Delete product"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      <div className="flex-1 flex flex-col gap-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[10px] text-emerald-400 font-mono font-bold">
+                            {noPriceMode
+                              ? "Ask for price (HiTech WhatsApp)"
+                              : (prod.price
+                                  ? `₦${Number(prod.price).toLocaleString()} per ${prod.unit || "piece"}`
+                                  : `Price on request${prod.unit ? ` (per ${prod.unit})` : ""}`)}
+                          </span>
+                          {prod.category && (
+                            <span className="text-[8px] bg-slate-950 text-slate-400 px-1.5 py-0.5 rounded border border-slate-800 uppercase font-mono">
+                              {prod.category}
+                            </span>
+                          )}
+                        </div>
+                        <h4 className="text-xs font-bold text-white line-clamp-2">{prod.product_name}</h4>
+                        {prod.description && (
+                          <p className="text-[11px] text-slate-400 line-clamp-2 leading-relaxed">{prod.description}</p>
+                        )}
+                      </div>
+
+                      <div className="pt-2 border-t border-slate-800 flex gap-2">
+                        <button
+                          onClick={() => {
+                            const existingPhotos = db.getProductPhotos(prod);
+                            setEditingProduct(prod);
+                            setProductPhotoUrlDraft("");
+                            setProductForm({
+                              id: prod.id,
+                              product_name: prod.product_name,
+                              price: prod.price ? String(prod.price) : "",
+                              unit: prod.unit || "piece",
+                              description: prod.description || "",
+                              category: prod.category || authenticatedTenant.category,
+                              photo_url: existingPhotos[0] || "",
+                              photos: existingPhotos,
+                              in_stock: prod.in_stock
+                            });
+                            setIsAddingProduct(true);
+                          }}
+                          className="flex-1 py-1.5 bg-emerald-700 hover:bg-emerald-600 text-white rounded text-[10px] font-bold uppercase tracking-wider flex items-center justify-center gap-1 cursor-pointer"
+                        >
+                          <Upload className="w-3 h-3" />
+                          <span>Edit & Photos</span>
+                        </button>
+                        <button
+                          onClick={() => handleDeleteProduct(prod.id, prod.product_name)}
+                          className="p-1.5 bg-red-950/60 hover:bg-red-900 text-red-400 rounded transition-colors cursor-pointer"
+                          title="Delete product"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
@@ -1780,92 +2024,98 @@ export default function TenantSelfService({
 
               <form onSubmit={handleSaveProfile} className="flex flex-col gap-5">
                 {/* Security Section: Change Private Access PIN via server RPC */}
-                <div className="bg-slate-950 p-4 rounded-xl border border-emerald-900/60 flex flex-col gap-3">
-                  <div className="flex items-center justify-between">
-                    <label className="text-xs font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
-                      <Key className="w-4 h-4" />
-                      <span>Change Private Access PIN</span>
-                    </label>
-                    <span className="text-[10px] text-slate-300 font-mono">
-                      Referral Code: <strong className="text-emerald-400">{authenticatedTenant.referral_code}</strong>
-                    </span>
+                {isAdminManaged ? (
+                  <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 text-xs text-slate-300">
+                    To set or reset this tenant's PIN, use the amber <strong className="text-amber-400">PIN</strong> button in the Master or Manager tenant list.
                   </div>
-
-                  <p className="text-xs text-slate-300 leading-relaxed">
-                    To update your storefront PIN, enter your current PIN and type your new PIN twice. Your PIN is verified on the server and never displayed.
-                  </p>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <div>
-                      <label className="block text-[10px] font-bold uppercase text-slate-300 mb-1">
-                        Old PIN
+                ) : (
+                  <div className="bg-slate-950 p-4 rounded-xl border border-emerald-900/60 flex flex-col gap-3">
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
+                        <Key className="w-4 h-4" />
+                        <span>Change Private Access PIN</span>
                       </label>
-                      <input
-                        type="password"
-                        autoComplete="current-password"
-                        value={tenantOldPin}
-                        onChange={e => setTenantOldPin(e.target.value)}
-                        placeholder="Current PIN"
-                        className="w-full bg-white border border-slate-300 focus:border-emerald-500 rounded-lg px-3 py-2 text-sm font-mono text-slate-900 font-bold tracking-widest outline-none shadow-sm placeholder:text-slate-500 placeholder:tracking-normal"
-                        style={{ backgroundColor: "#ffffff", color: "#0f172a" }}
-                      />
+                      <span className="text-[10px] text-slate-300 font-mono">
+                        Referral Code: <strong className="text-emerald-400">{authenticatedTenant.referral_code}</strong>
+                      </span>
                     </div>
 
-                    <div>
-                      <label className="block text-[10px] font-bold uppercase text-slate-300 mb-1">
-                        New PIN
-                      </label>
-                      <input
-                        type="password"
-                        autoComplete="new-password"
-                        value={tenantNewPin}
-                        onChange={e => setTenantNewPin(e.target.value)}
-                        placeholder="New PIN"
-                        className="w-full bg-white border border-slate-300 focus:border-emerald-500 rounded-lg px-3 py-2 text-sm font-mono text-slate-900 font-bold tracking-widest outline-none shadow-sm placeholder:text-slate-500 placeholder:tracking-normal"
-                        style={{ backgroundColor: "#ffffff", color: "#0f172a" }}
-                      />
+                    <p className="text-xs text-slate-300 leading-relaxed">
+                      To update your storefront PIN, enter your current PIN and type your new PIN twice. Your PIN is verified on the server and never displayed.
+                    </p>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase text-slate-300 mb-1">
+                          Old PIN
+                        </label>
+                        <input
+                          type="password"
+                          autoComplete="current-password"
+                          value={tenantOldPin}
+                          onChange={e => setTenantOldPin(e.target.value)}
+                          placeholder="Current PIN"
+                          className="w-full bg-white border border-slate-300 focus:border-emerald-500 rounded-lg px-3 py-2 text-sm font-mono text-slate-900 font-bold tracking-widest outline-none shadow-sm placeholder:text-slate-500 placeholder:tracking-normal"
+                          style={{ backgroundColor: "#ffffff", color: "#0f172a" }}
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase text-slate-300 mb-1">
+                          New PIN
+                        </label>
+                        <input
+                          type="password"
+                          autoComplete="new-password"
+                          value={tenantNewPin}
+                          onChange={e => setTenantNewPin(e.target.value)}
+                          placeholder="New PIN"
+                          className="w-full bg-white border border-slate-300 focus:border-emerald-500 rounded-lg px-3 py-2 text-sm font-mono text-slate-900 font-bold tracking-widest outline-none shadow-sm placeholder:text-slate-500 placeholder:tracking-normal"
+                          style={{ backgroundColor: "#ffffff", color: "#0f172a" }}
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase text-slate-300 mb-1">
+                          Confirm New PIN
+                        </label>
+                        <input
+                          type="password"
+                          autoComplete="new-password"
+                          value={tenantConfirmPin}
+                          onChange={e => setTenantConfirmPin(e.target.value)}
+                          placeholder="Re-enter New PIN"
+                          className="w-full bg-white border border-slate-300 focus:border-emerald-500 rounded-lg px-3 py-2 text-sm font-mono text-slate-900 font-bold tracking-widest outline-none shadow-sm placeholder:text-slate-500 placeholder:tracking-normal"
+                          style={{ backgroundColor: "#ffffff", color: "#0f172a" }}
+                        />
+                      </div>
                     </div>
 
-                    <div>
-                      <label className="block text-[10px] font-bold uppercase text-slate-300 mb-1">
-                        Confirm New PIN
-                      </label>
-                      <input
-                        type="password"
-                        autoComplete="new-password"
-                        value={tenantConfirmPin}
-                        onChange={e => setTenantConfirmPin(e.target.value)}
-                        placeholder="Re-enter New PIN"
-                        className="w-full bg-white border border-slate-300 focus:border-emerald-500 rounded-lg px-3 py-2 text-sm font-mono text-slate-900 font-bold tracking-widest outline-none shadow-sm placeholder:text-slate-500 placeholder:tracking-normal"
-                        style={{ backgroundColor: "#ffffff", color: "#0f172a" }}
-                      />
+                    {tenantPinFeedback && (
+                      <div
+                        className={`p-2.5 rounded-lg text-xs font-mono border flex items-center gap-2 ${
+                          tenantPinFeedback.ok
+                            ? "bg-emerald-950/90 border-emerald-700 text-emerald-200"
+                            : "bg-red-950/90 border-red-700 text-red-200"
+                        }`}
+                      >
+                        <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                        <span>{tenantPinFeedback.message}</span>
+                      </div>
+                    )}
+
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        disabled={changingTenantPin}
+                        onClick={handleChangeTenantPin}
+                        className="px-4 py-2 bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white font-bold uppercase tracking-wider text-[11px] rounded-lg transition-colors cursor-pointer"
+                      >
+                        {changingTenantPin ? "Updating PIN..." : "Update Access PIN"}
+                      </button>
                     </div>
                   </div>
-
-                  {tenantPinFeedback && (
-                    <div
-                      className={`p-2.5 rounded-lg text-xs font-mono border flex items-center gap-2 ${
-                        tenantPinFeedback.ok
-                          ? "bg-emerald-950/90 border-emerald-700 text-emerald-200"
-                          : "bg-red-950/90 border-red-700 text-red-200"
-                      }`}
-                    >
-                      <AlertCircle className="w-4 h-4 flex-shrink-0" />
-                      <span>{tenantPinFeedback.message}</span>
-                    </div>
-                  )}
-
-                  <div className="flex justify-end">
-                    <button
-                      type="button"
-                      disabled={changingTenantPin}
-                      onClick={handleChangeTenantPin}
-                      className="px-4 py-2 bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white font-bold uppercase tracking-wider text-[11px] rounded-lg transition-colors cursor-pointer"
-                    >
-                      {changingTenantPin ? "Updating PIN..." : "Update Access PIN"}
-                    </button>
-                  </div>
-                </div>
+                )}
 
                 {/* Profile Fields */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -1891,6 +2141,30 @@ export default function TenantSelfService({
                     />
                   </div>
 
+                  <div>
+                    <label className="text-[11px] font-bold uppercase text-slate-300 block mb-1">Owner Name</label>
+                    <input
+                      type="text"
+                      value={profileForm.owner_name}
+                      onChange={e => setProfileForm({ ...profileForm, owner_name: e.target.value })}
+                      placeholder="e.g. Shema'u Umar"
+                      className="w-full bg-white border border-slate-300 focus:border-emerald-500 rounded-lg px-3 py-2 text-xs text-slate-900 font-medium outline-none shadow-sm placeholder:text-slate-500"
+                      style={{ backgroundColor: "#ffffff", color: "#0f172a" }}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-[11px] font-bold uppercase text-slate-300 block mb-1">Location</label>
+                    <input
+                      type="text"
+                      value={profileForm.location}
+                      onChange={e => setProfileForm({ ...profileForm, location: e.target.value })}
+                      placeholder="e.g. Rimi LGA, Katsina State"
+                      className="w-full bg-white border border-slate-300 focus:border-emerald-500 rounded-lg px-3 py-2 text-xs text-slate-900 font-medium outline-none shadow-sm placeholder:text-slate-500"
+                      style={{ backgroundColor: "#ffffff", color: "#0f172a" }}
+                    />
+                  </div>
+
                   <div className="sm:col-span-2">
                     <label className="text-[11px] font-bold uppercase text-slate-300 block mb-1">About / Bio</label>
                     <textarea
@@ -1903,7 +2177,19 @@ export default function TenantSelfService({
                   </div>
 
                   <div>
-                    <label className="text-[11px] font-bold uppercase text-slate-300 block mb-1">WhatsApp (Customer Inquiries)</label>
+                    <label className="text-[11px] font-bold uppercase text-slate-300 block mb-1">Facebook Page</label>
+                    <input
+                      type="text"
+                      value={profileForm.facebook}
+                      onChange={e => setProfileForm({ ...profileForm, facebook: e.target.value })}
+                      placeholder="e.g. Shema'u Danjume"
+                      className="w-full bg-white border border-slate-300 focus:border-emerald-500 rounded-lg px-3 py-2 text-xs text-slate-900 font-medium outline-none shadow-sm placeholder:text-slate-500"
+                      style={{ backgroundColor: "#ffffff", color: "#0f172a" }}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-[11px] font-bold uppercase text-slate-300 block mb-1">WhatsApp (Owner Record)</label>
                     <input
                       type="text"
                       value={profileForm.whatsapp}

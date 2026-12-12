@@ -489,9 +489,21 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.join(process.cwd(), "dist");
-    app.use(express.static(distPath));
+    app.use(express.static(distPath, { index: false }));
     app.get("*", (req, res) => {
-      res.sendFile(path.join(distPath, "index.html"));
+      const indexFile = path.join(distPath, "index.html");
+      const runtimeUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || "";
+      const runtimeAnonKey = process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY || "";
+      if ((runtimeUrl || runtimeAnonKey) && fs.existsSync(indexFile)) {
+        const html = fs.readFileSync(indexFile, "utf-8");
+        const payload = JSON.stringify({ url: runtimeUrl, anonKey: runtimeAnonKey }).replace(/</g, "\\u003c");
+        const injected = html.replace(
+          "</head>",
+          `<script>window.__HITECH_SUPABASE__=${payload};</script></head>`
+        );
+        return res.type("html").send(injected);
+      }
+      res.sendFile(indexFile);
     });
   }
 

@@ -1,19 +1,45 @@
 import { createClient } from "@supabase/supabase-js";
 
-const supabaseUrl = 
-  (import.meta as any).env?.VITE_SUPABASE_URL || 
-  (typeof process !== "undefined" && process.env?.VITE_SUPABASE_URL) || 
-  "";
-const supabaseAnonKey = 
-  (import.meta as any).env?.VITE_SUPABASE_ANON_KEY || 
-  (typeof process !== "undefined" && process.env?.VITE_SUPABASE_ANON_KEY) || 
-  "";
-
-if (!supabaseUrl || !supabaseAnonKey) {
-  console.warn("Supabase credentials missing. Please set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in your environment.");
+function cleanEnvValue(value: unknown): string {
+  if (typeof value !== "string") return "";
+  return value.trim().replace(/^["']|["']$/g, "").trim();
 }
 
-export const supabase = createClient(supabaseUrl, supabaseAnonKey);
+const runtimeSupabaseConfig =
+  typeof window !== "undefined"
+    ? ((window as any).__HITECH_SUPABASE__ as { url?: string; anonKey?: string } | undefined)
+    : undefined;
+
+const rawSupabaseUrl =
+  (import.meta as any).env?.VITE_SUPABASE_URL ||
+  runtimeSupabaseConfig?.url ||
+  (typeof process !== "undefined" && (process.env?.VITE_SUPABASE_URL || process.env?.SUPABASE_URL)) ||
+  "";
+const rawSupabaseAnonKey =
+  (import.meta as any).env?.VITE_SUPABASE_ANON_KEY ||
+  runtimeSupabaseConfig?.anonKey ||
+  (typeof process !== "undefined" && (process.env?.VITE_SUPABASE_ANON_KEY || process.env?.SUPABASE_ANON_KEY)) ||
+  "";
+
+const supabaseUrl = cleanEnvValue(rawSupabaseUrl).replace(/\/+$/, "");
+const supabaseAnonKey = cleanEnvValue(rawSupabaseAnonKey);
+
+const isValidHttpUrl = (val: string) => /^https?:\/\/[^/\s]+/i.test(val);
+export const isSupabaseConfigured = isValidHttpUrl(supabaseUrl) && Boolean(supabaseAnonKey);
+
+if (!isSupabaseConfigured) {
+  console.warn("Supabase credentials missing or invalid. Please set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in your environment.");
+}
+
+export const supabase = isSupabaseConfigured
+  ? createClient(supabaseUrl, supabaseAnonKey)
+  : createClient("https://unconfigured.invalid", "unconfigured", {
+      global: {
+        fetch: async () => {
+          throw new TypeError("Failed to fetch");
+        },
+      },
+    });
 
 const CLIENT_ID = "hitech";
 
@@ -918,17 +944,26 @@ export interface HubTenant {
   category: string;
   photos: string[];
   contact_info: {
+    owner_name?: string;
     phone?: string;
     whatsapp?: string;
     email?: string;
     address?: string;
+    location?: string;
+    facebook?: string;
+    trial_days?: number;
+    trial_status?: string;
+    review_date?: string;
+    no_price_mode?: boolean;
+    custom_gallery_only?: boolean;
+    hitech_whatsapp?: string;
   };
   invoicing_enabled: boolean;
   referral_code: string;
   assigned_by?: string; // 'master' | 'manager'
   commission_rate?: number; // e.g. 1.00
   pixel_id?: string;
-  status: string; // 'active' | 'inactive'
+  status: string; // 'active' | 'inactive' | 'trial'
   date_added: string;
   // Traffic metrics
   referral_entries?: number;
@@ -943,6 +978,7 @@ export interface HubTenantProduct {
   unit?: string; // piece, cup, kg, bundle, pack, litre
   description?: string;
   photo_url?: string;
+  photos?: string[];
   category?: string;
   in_stock: boolean;
   date_added?: string;
@@ -1118,6 +1154,91 @@ export function ensure30PhotoSlots(photos?: string[]): string[] {
   return result;
 }
 
+export function isNoPriceTenant(tenant?: HubTenant | null): boolean {
+  if (!tenant) return false;
+  const code = (tenant.referral_code || "").trim().toUpperCase();
+  return code === "SHEMAU01" || Boolean(tenant.contact_info?.no_price_mode);
+}
+
+export function isCustomGalleryOnlyTenant(tenant?: HubTenant | null): boolean {
+  if (!tenant) return false;
+  const code = (tenant.referral_code || "").trim().toUpperCase();
+  return code === "SHEMAU01" || Boolean(tenant.contact_info?.custom_gallery_only);
+}
+
+export function ensureEmpty30PhotoSlots(photos?: string[]): string[] {
+  const existing = Array.isArray(photos) ? photos : [];
+  const result: string[] = [];
+  for (let i = 0; i < 30; i++) {
+    const val = existing[i];
+    if (val && typeof val === "string" && val.trim() !== "" && !DEFAULT_30_SLOT_MOCKUPS.includes(val)) {
+      result.push(val.trim());
+    } else {
+      result.push("");
+    }
+  }
+  return result;
+}
+
+export function ensureTenantGallerySlots(tenant?: Partial<HubTenant> | null, photos?: string[]): string[] {
+  if (tenant && isCustomGalleryOnlyTenant(tenant as HubTenant)) {
+    return ensureEmpty30PhotoSlots(photos);
+  }
+  return ensure30PhotoSlots(photos);
+}
+
+export function getVisitorGalleryPhotos(tenant?: HubTenant | null): string[] {
+  if (!tenant) return [];
+  const raw = Array.isArray(tenant.photos) ? tenant.photos : [];
+  if (isCustomGalleryOnlyTenant(tenant)) {
+    return raw.filter(p => typeof p === "string" && p.trim() !== "" && !DEFAULT_30_SLOT_MOCKUPS.includes(p));
+  }
+  return raw;
+}
+
+export function getProductPhotos(prod?: Partial<HubTenantProduct> | null): string[] {
+  if (!prod) return [];
+  const list: string[] = [];
+  if (Array.isArray(prod.photos)) {
+    for (const item of prod.photos) {
+      if (typeof item === "string" && item.trim() !== "" && !list.includes(item.trim())) {
+        list.push(item.trim());
+      }
+    }
+  }
+  if (typeof prod.photo_url === "string" && prod.photo_url.trim() !== "" && !list.includes(prod.photo_url.trim())) {
+    list.unshift(prod.photo_url.trim());
+  }
+  return list;
+}
+
+export function formatWhatsAppDigits(raw?: string): string {
+  const digits = String(raw || "").replace(/\D/g, "");
+  if (!digits) return "";
+  if (digits.startsWith("0") && digits.length === 11) {
+    return "234" + digits.slice(1);
+  }
+  return digits;
+}
+
+export function getTenantInquiryWhatsApp(tenant?: HubTenant | null): string {
+  if (isNoPriceTenant(tenant)) {
+    return formatWhatsAppDigits(tenant?.contact_info?.hitech_whatsapp || "09166241953");
+  }
+  return formatWhatsAppDigits(tenant?.contact_info?.whatsapp);
+}
+
+export function getTenantTrialSummary(tenant?: HubTenant | null): string | null {
+  if (!tenant) return null;
+  const trialStatus = tenant.contact_info?.trial_status;
+  const reviewDate = tenant.contact_info?.review_date;
+  if (!trialStatus && !reviewDate) return null;
+  if (trialStatus && reviewDate) return `${trialStatus} • Review: ${reviewDate}`;
+  return trialStatus || (reviewDate ? `Review: ${reviewDate}` : null);
+}
+
+export const SHEMAU_TENANT_ID = "c1a9e7b0-4d3a-4b8e-9c2f-5e8a1b2c3d01";
+
 export const DEFAULT_INITIAL_TENANTS: HubTenant[] = [
   {
     id: "a0000000-0000-0000-0000-000000000001",
@@ -1214,6 +1335,35 @@ export const DEFAULT_INITIAL_TENANTS: HubTenant[] = [
     date_added: "2026-10-26T11:57:08.439522+00:00",
     referral_entries: 0,
     discovery_entries: 0
+  },
+  {
+    id: SHEMAU_TENANT_ID,
+    tenant_name: "Shema'u Tech Gadgets",
+    category: "Printers, Laptops, Accessories, Solar & Power",
+    description: "Printers, laptops, accessories, and solar & power equipment in Rimi LGA, Katsina State. Browse products and tap Ask for price to get current pricing and availability directly from HiTech.",
+    photos: ensureEmpty30PhotoSlots([]),
+    contact_info: {
+      owner_name: "Shema'u Umar",
+      phone: "+2349079804644",
+      whatsapp: "+2349079804644",
+      location: "Rimi LGA, Katsina State",
+      facebook: "Shema'u Danjume",
+      trial_days: 30,
+      trial_status: "Trial (30 days)",
+      review_date: "11 January 2027",
+      no_price_mode: true,
+      custom_gallery_only: true,
+      hitech_whatsapp: "09166241953"
+    },
+    invoicing_enabled: false,
+    referral_code: "SHEMAU01",
+    assigned_by: "master",
+    commission_rate: 1.0,
+    pixel_id: "",
+    status: "active",
+    date_added: "2026-12-12T00:00:00.000Z",
+    referral_entries: 0,
+    discovery_entries: 0
   }
 ];
 
@@ -1252,12 +1402,15 @@ export async function fetchHubTenants(): Promise<HubTenant[]> {
       const matchFallback = fallback.find(f => f.id === supaTenant.id);
       const cachedPhotos = matchServer?.photos || matchFallback?.photos;
 
-      let mergedPhotos = ensure30PhotoSlots(supaTenant.photos);
+      const isCustomOnly = isCustomGalleryOnlyTenant(supaTenant);
+      let mergedPhotos = ensureTenantGallerySlots(supaTenant, supaTenant.photos);
       if (Array.isArray(cachedPhotos) && cachedPhotos.length > 0) {
         mergedPhotos = mergedPhotos.map((photo, idx) => {
-          const isMockup = photo === DEFAULT_30_SLOT_MOCKUPS[idx];
+          const isMockupOrEmpty = isCustomOnly
+            ? (!photo || photo.trim() === "" || DEFAULT_30_SLOT_MOCKUPS.includes(photo))
+            : photo === DEFAULT_30_SLOT_MOCKUPS[idx];
           const cachedPhoto = cachedPhotos[idx];
-          if (isMockup && cachedPhoto && cachedPhoto !== DEFAULT_30_SLOT_MOCKUPS[idx] && typeof cachedPhoto === "string" && cachedPhoto.trim() !== "") {
+          if (isMockupOrEmpty && cachedPhoto && cachedPhoto !== DEFAULT_30_SLOT_MOCKUPS[idx] && typeof cachedPhoto === "string" && cachedPhoto.trim() !== "") {
             return cachedPhoto;
           }
           return photo;
@@ -1271,7 +1424,7 @@ export async function fetchHubTenants(): Promise<HubTenant[]> {
     });
   }
 
-  // Guarantee that all official initial tenants (Martins, Shama's Findings, Sumshi, Wealth) are always present
+  // Guarantee that all official initial tenants (Martins, Shama's Findings, Sumshi, Wealth, Shema'u Tech Gadgets) are always present
   for (const defTenant of DEFAULT_INITIAL_TENANTS) {
     const existingIndex = list.findIndex(
       t => t.id === defTenant.id || 
@@ -1279,31 +1432,39 @@ export async function fetchHubTenants(): Promise<HubTenant[]> {
            (t.tenant_name?.toLowerCase().includes("martins") && defTenant.tenant_name.toLowerCase().includes("martins")) ||
            (t.tenant_name?.toLowerCase().includes("shama") && defTenant.tenant_name.toLowerCase().includes("shama")) ||
            (t.tenant_name?.toLowerCase().includes("sumshi") && defTenant.tenant_name.toLowerCase().includes("sumshi")) ||
-           (t.tenant_name?.toLowerCase().includes("wealth") && defTenant.tenant_name.toLowerCase().includes("wealth"))
+           (t.tenant_name?.toLowerCase().includes("wealth") && defTenant.tenant_name.toLowerCase().includes("wealth")) ||
+           (t.tenant_name?.toLowerCase().includes("shema") && defTenant.tenant_name.toLowerCase().includes("shema"))
     );
 
     if (existingIndex === -1) {
       list.push(defTenant);
     } else {
-      // Keep existing custom edits (photos, etc.), but ensure referral_code is normalized and valid
+      // Keep existing custom edits (photos, etc.), but ensure referral_code and contact metadata are preserved
       const existing = list[existingIndex];
-      list[existingIndex] = {
+      const mergedContactInfo = {
+        ...(defTenant.contact_info || {}),
+        ...(existing.contact_info || {})
+      };
+      const mergedCandidate = {
         ...defTenant,
         ...existing,
-        // If it was the old "MARTINS" code, upgrade to official MARTINSQW13
+        contact_info: mergedContactInfo,
         referral_code: existing.referral_code === "MARTINS" ? "MARTINSQW13" : (existing.referral_code || defTenant.referral_code),
         status: existing.status || "active",
-        photos: ensure30PhotoSlots(existing.photos && existing.photos.length > 0 ? existing.photos : defTenant.photos)
+      };
+      list[existingIndex] = {
+        ...mergedCandidate,
+        photos: ensureTenantGallerySlots(mergedCandidate, existing.photos && existing.photos.length > 0 ? existing.photos : defTenant.photos)
       };
     }
   }
 
-  // Ensure every tenant has all 30 photo slots pre-filled and NEVER holds plain-text PINs
+  // Ensure every tenant has its 30-slot structure and NEVER holds plain-text PINs
   const processed = list.map(t => {
     const { pin: _pin, pin_hash: _pinHash, ...safeTenant } = t as any;
     return {
       ...safeTenant,
-      photos: ensure30PhotoSlots(safeTenant.photos)
+      photos: ensureTenantGallerySlots(safeTenant, safeTenant.photos)
     } as HubTenant;
   });
 
@@ -1317,7 +1478,7 @@ export async function saveHubTenant(tenant: HubTenant) {
   const { pin: _pin, pin_hash: _pinHash, ...cleanTenant } = tenant as any;
   const sanitizedTenant = {
     ...cleanTenant,
-    photos: ensure30PhotoSlots(cleanTenant.photos)
+    photos: ensureTenantGallerySlots(cleanTenant, cleanTenant.photos)
   };
 
   // 1. Immediately persist to localStorage/fallback cache so no UI edits are lost
@@ -1448,6 +1609,19 @@ export function findMatchingTenant(tenants: HubTenant[], queryCode: string): Hub
     if (match) return match;
   }
 
+  // 5c. Shema'u Tech Gadgets alias matches (SHEMAU, SHEMAU01, SHEMAUDANJUME)
+  if (
+    normalized === "SHEMAU" ||
+    normalized === "SHEMAU01" ||
+    normalized.startsWith("SHEMAU")
+  ) {
+    match = tenants.find(t =>
+      t.tenant_name.toLowerCase().includes("shema") ||
+      (t.referral_code || "").toUpperCase() === "SHEMAU01"
+    );
+    if (match) return match;
+  }
+
   // 6. Substring match on tenant name or referral code
   match = tenants.find(t => 
     t.tenant_name.toUpperCase().includes(clean) || 
@@ -1558,11 +1732,38 @@ export interface HiTechTenantLoginResult {
   locked_until?: string | null;
 }
 
+export function formatConnectionErrorMessage(
+  rawMessage?: string | null,
+  fallback = "Request failed. Please try again."
+): string {
+  const msg = String(rawMessage || "").trim();
+  if (!msg) return fallback;
+  const lower = msg.toLowerCase();
+  if (
+    lower.includes("failed to fetch") ||
+    lower.includes("fetch failed") ||
+    lower.includes("networkerror") ||
+    lower.includes("network request failed") ||
+    lower.includes("load failed") ||
+    lower.includes("err_name_not_resolved") ||
+    lower.includes("err_internet_disconnected") ||
+    lower.includes("err_connection") ||
+    lower.includes("unable to reach") ||
+    lower.includes("supabaseurl is required") ||
+    lower.includes("invalid supabaseurl")
+  ) {
+    return "Cannot reach the server. Check your connection.";
+  }
+  return msg;
+}
+
 function normalizeRpcResponse<T>(data: any, error: any): T {
   if (error) {
+    const rawMsg =
+      (typeof error === "string" ? error : error?.message || error?.details || "") || "";
     return {
       ok: false,
-      message: error.message || "Request failed. Please try again.",
+      message: formatConnectionErrorMessage(rawMsg, "Request failed. Please try again."),
     } as unknown as T;
   }
   const parsed = Array.isArray(data) ? data[0] : data;
@@ -1576,6 +1777,9 @@ function normalizeRpcResponse<T>(data: any, error: any): T {
 }
 
 export async function hitechLogin(p_code: string, p_pin: string): Promise<HiTechLoginResult> {
+  if (!isSupabaseConfigured) {
+    return { ok: false, message: "Cannot reach the server. Check your connection." };
+  }
   try {
     const { data, error } = await supabase.rpc("hitech_login", {
       p_code: p_code.trim(),
@@ -1583,7 +1787,10 @@ export async function hitechLogin(p_code: string, p_pin: string): Promise<HiTech
     });
     return normalizeRpcResponse<HiTechLoginResult>(data, error);
   } catch (err: any) {
-    return { ok: false, message: err?.message || "Unable to reach login service." };
+    return {
+      ok: false,
+      message: formatConnectionErrorMessage(err?.message, "Cannot reach the server. Check your connection."),
+    };
   }
 }
 
@@ -1600,7 +1807,10 @@ export async function hitechChangePin(
     });
     return normalizeRpcResponse<HiTechRpcResult>(data, error);
   } catch (err: any) {
-    return { ok: false, message: err?.message || "Unable to change PIN." };
+    return {
+      ok: false,
+      message: formatConnectionErrorMessage(err?.message, "Cannot reach the server. Check your connection."),
+    };
   }
 }
 
@@ -1623,7 +1833,10 @@ export async function hitechAdminAddPerson(
     });
     return normalizeRpcResponse<HiTechRpcResult>(data, error);
   } catch (err: any) {
-    return { ok: false, message: err?.message || "Unable to add person." };
+    return {
+      ok: false,
+      message: formatConnectionErrorMessage(err?.message, "Cannot reach the server. Check your connection."),
+    };
   }
 }
 
@@ -1642,7 +1855,10 @@ export async function hitechAdminResetPin(
     });
     return normalizeRpcResponse<HiTechRpcResult>(data, error);
   } catch (err: any) {
-    return { ok: false, message: err?.message || "Unable to reset PIN." };
+    return {
+      ok: false,
+      message: formatConnectionErrorMessage(err?.message, "Cannot reach the server. Check your connection."),
+    };
   }
 }
 
@@ -1657,7 +1873,10 @@ export async function hitechAdminListPeople(
     });
     return normalizeRpcResponse<HiTechListPeopleResult>(data, error);
   } catch (err: any) {
-    return { ok: false, message: err?.message || "Unable to list people." };
+    return {
+      ok: false,
+      message: formatConnectionErrorMessage(err?.message, "Cannot reach the server. Check your connection."),
+    };
   }
 }
 
@@ -1676,7 +1895,10 @@ export async function hitechAdminSetActive(
     });
     return normalizeRpcResponse<HiTechRpcResult>(data, error);
   } catch (err: any) {
-    return { ok: false, message: err?.message || "Unable to update account status." };
+    return {
+      ok: false,
+      message: formatConnectionErrorMessage(err?.message, "Cannot reach the server. Check your connection."),
+    };
   }
 }
 
@@ -1684,6 +1906,9 @@ export async function hitechTenantLogin(
   p_referral_code: string,
   p_pin: string
 ): Promise<HiTechTenantLoginResult> {
+  if (!isSupabaseConfigured) {
+    return { ok: false, message: "Cannot reach the server. Check your connection." };
+  }
   try {
     const { data, error } = await supabase.rpc("hitech_tenant_login", {
       p_referral_code: p_referral_code.trim(),
@@ -1691,7 +1916,10 @@ export async function hitechTenantLogin(
     });
     return normalizeRpcResponse<HiTechTenantLoginResult>(data, error);
   } catch (err: any) {
-    return { ok: false, message: err?.message || "Unable to verify tenant PIN." };
+    return {
+      ok: false,
+      message: formatConnectionErrorMessage(err?.message, "Cannot reach the server. Check your connection."),
+    };
   }
 }
 
@@ -1708,7 +1936,10 @@ export async function hitechChangeTenantPin(
     });
     return normalizeRpcResponse<HiTechRpcResult>(data, error);
   } catch (err: any) {
-    return { ok: false, message: err?.message || "Unable to change tenant PIN." };
+    return {
+      ok: false,
+      message: formatConnectionErrorMessage(err?.message, "Cannot reach the server. Check your connection."),
+    };
   }
 }
 
@@ -1727,7 +1958,10 @@ export async function hitechAdminSetTenantPin(
     });
     return normalizeRpcResponse<HiTechRpcResult>(data, error);
   } catch (err: any) {
-    return { ok: false, message: err?.message || "Unable to set tenant PIN." };
+    return {
+      ok: false,
+      message: formatConnectionErrorMessage(err?.message, "Cannot reach the server. Check your connection."),
+    };
   }
 }
 
@@ -1886,64 +2120,383 @@ export const DEFAULT_TENANT_PRODUCTS: HubTenantProduct[] = [
     category: "Stockfish",
     in_stock: true,
     date_added: "2026-10-26T11:57:08.439522+00:00"
+  },
+  // Shema'u Tech Gadgets (titles only, no prices, photos uploaded by admin/owner)
+  {
+    id: "c1a9e7b0-4d3a-4b8e-9c2f-5e8a1b2c3d11",
+    tenant_id: SHEMAU_TENANT_ID,
+    product_name: "HP Smart Tank Ink-Tank Printer",
+    price: null,
+    unit: "piece",
+    description: "",
+    photo_url: "",
+    photos: [],
+    category: "Printers",
+    in_stock: true,
+    date_added: "2026-12-12T00:00:00.000Z"
+  },
+  {
+    id: "c1a9e7b0-4d3a-4b8e-9c2f-5e8a1b2c3d12",
+    tenant_id: SHEMAU_TENANT_ID,
+    product_name: "HP Monochrome Laser Printer",
+    price: null,
+    unit: "piece",
+    description: "",
+    photo_url: "",
+    photos: [],
+    category: "Printers",
+    in_stock: true,
+    date_added: "2026-12-12T00:00:00.000Z"
+  },
+  {
+    id: "c1a9e7b0-4d3a-4b8e-9c2f-5e8a1b2c3d13",
+    tenant_id: SHEMAU_TENANT_ID,
+    product_name: "HP Smart Tank Printer (Red and White)",
+    price: null,
+    unit: "piece",
+    description: "",
+    photo_url: "",
+    photos: [],
+    category: "Printers",
+    in_stock: true,
+    date_added: "2026-12-12T00:00:00.000Z"
+  },
+  {
+    id: "c1a9e7b0-4d3a-4b8e-9c2f-5e8a1b2c3d14",
+    tenant_id: SHEMAU_TENANT_ID,
+    product_name: "HP Neverstop Laser 1200A",
+    price: null,
+    unit: "piece",
+    description: "",
+    photo_url: "",
+    photos: [],
+    category: "Printers",
+    in_stock: true,
+    date_added: "2026-12-12T00:00:00.000Z"
+  },
+  {
+    id: "c1a9e7b0-4d3a-4b8e-9c2f-5e8a1b2c3d15",
+    tenant_id: SHEMAU_TENANT_ID,
+    product_name: "HP Laser MFP 107w",
+    price: null,
+    unit: "piece",
+    description: "",
+    photo_url: "",
+    photos: [],
+    category: "Printers",
+    in_stock: true,
+    date_added: "2026-12-12T00:00:00.000Z"
+  },
+  {
+    id: "c1a9e7b0-4d3a-4b8e-9c2f-5e8a1b2c3d16",
+    tenant_id: SHEMAU_TENANT_ID,
+    product_name: "HP Laptop (Silver-Grey)",
+    price: null,
+    unit: "piece",
+    description: "",
+    photo_url: "",
+    photos: [],
+    category: "Laptops",
+    in_stock: true,
+    date_added: "2026-12-12T00:00:00.000Z"
+  },
+  {
+    id: "c1a9e7b0-4d3a-4b8e-9c2f-5e8a1b2c3d17",
+    tenant_id: SHEMAU_TENANT_ID,
+    product_name: "HP Laptop (Black)",
+    price: null,
+    unit: "piece",
+    description: "",
+    photo_url: "",
+    photos: [],
+    category: "Laptops",
+    in_stock: true,
+    date_added: "2026-12-12T00:00:00.000Z"
+  },
+  {
+    id: "c1a9e7b0-4d3a-4b8e-9c2f-5e8a1b2c3d18",
+    tenant_id: SHEMAU_TENANT_ID,
+    product_name: "HP Laptop 14-inch (Silver)",
+    price: null,
+    unit: "piece",
+    description: "",
+    photo_url: "",
+    photos: [],
+    category: "Laptops",
+    in_stock: true,
+    date_added: "2026-12-12T00:00:00.000Z"
+  },
+  {
+    id: "c1a9e7b0-4d3a-4b8e-9c2f-5e8a1b2c3d19",
+    tenant_id: SHEMAU_TENANT_ID,
+    product_name: "HP x360 Convertible with Pen (Rose Gold)",
+    price: null,
+    unit: "piece",
+    description: "",
+    photo_url: "",
+    photos: [],
+    category: "Laptops",
+    in_stock: true,
+    date_added: "2026-12-12T00:00:00.000Z"
+  },
+  {
+    id: "c1a9e7b0-4d3a-4b8e-9c2f-5e8a1b2c3d1a",
+    tenant_id: SHEMAU_TENANT_ID,
+    product_name: "HP x360 Convertible (Silver)",
+    price: null,
+    unit: "piece",
+    description: "",
+    photo_url: "",
+    photos: [],
+    category: "Laptops",
+    in_stock: true,
+    date_added: "2026-12-12T00:00:00.000Z"
+  },
+  {
+    id: "c1a9e7b0-4d3a-4b8e-9c2f-5e8a1b2c3d1b",
+    tenant_id: SHEMAU_TENANT_ID,
+    product_name: "HP Pavilion x360 (White)",
+    price: null,
+    unit: "piece",
+    description: "",
+    photo_url: "",
+    photos: [],
+    category: "Laptops",
+    in_stock: true,
+    date_added: "2026-12-12T00:00:00.000Z"
+  },
+  {
+    id: "c1a9e7b0-4d3a-4b8e-9c2f-5e8a1b2c3d1c",
+    tenant_id: SHEMAU_TENANT_ID,
+    product_name: "HP Laptop (Purple)",
+    price: null,
+    unit: "piece",
+    description: "",
+    photo_url: "",
+    photos: [],
+    category: "Laptops",
+    in_stock: true,
+    date_added: "2026-12-12T00:00:00.000Z"
+  },
+  {
+    id: "c1a9e7b0-4d3a-4b8e-9c2f-5e8a1b2c3d1d",
+    tenant_id: SHEMAU_TENANT_ID,
+    product_name: "HP Slim Laptop (Silver)",
+    price: null,
+    unit: "piece",
+    description: "",
+    photo_url: "",
+    photos: [],
+    category: "Laptops",
+    in_stock: true,
+    date_added: "2026-12-12T00:00:00.000Z"
+  },
+  {
+    id: "c1a9e7b0-4d3a-4b8e-9c2f-5e8a1b2c3d1e",
+    tenant_id: SHEMAU_TENANT_ID,
+    product_name: "Power Banks, Speakers and Chargers",
+    price: null,
+    unit: "piece",
+    description: "",
+    photo_url: "",
+    photos: [],
+    category: "Accessories",
+    in_stock: true,
+    date_added: "2026-12-12T00:00:00.000Z"
+  },
+  {
+    id: "c1a9e7b0-4d3a-4b8e-9c2f-5e8a1b2c3d1f",
+    tenant_id: SHEMAU_TENANT_ID,
+    product_name: "Power Banks, Wi-Fi Extenders, Routers and Hubs",
+    price: null,
+    unit: "piece",
+    description: "",
+    photo_url: "",
+    photos: [],
+    category: "Accessories",
+    in_stock: true,
+    date_added: "2026-12-12T00:00:00.000Z"
+  },
+  {
+    id: "c1a9e7b0-4d3a-4b8e-9c2f-5e8a1b2c3d20",
+    tenant_id: SHEMAU_TENANT_ID,
+    product_name: "Blue Gate UPS",
+    price: null,
+    unit: "piece",
+    description: "",
+    photo_url: "",
+    photos: [],
+    category: "Solar & Power",
+    in_stock: true,
+    date_added: "2026-12-12T00:00:00.000Z"
+  },
+  {
+    id: "c1a9e7b0-4d3a-4b8e-9c2f-5e8a1b2c3d21",
+    tenant_id: SHEMAU_TENANT_ID,
+    product_name: "Growatt 6kW Off-Grid Inverter",
+    price: null,
+    unit: "piece",
+    description: "",
+    photo_url: "",
+    photos: [],
+    category: "Solar & Power",
+    in_stock: true,
+    date_added: "2026-12-12T00:00:00.000Z"
+  },
+  {
+    id: "c1a9e7b0-4d3a-4b8e-9c2f-5e8a1b2c3d22",
+    tenant_id: SHEMAU_TENANT_ID,
+    product_name: "Ultramax 12V 200Ah Lithium Battery",
+    price: null,
+    unit: "piece",
+    description: "",
+    photo_url: "",
+    photos: [],
+    category: "Solar & Power",
+    in_stock: true,
+    date_added: "2026-12-12T00:00:00.000Z"
   }
 ];
 
+function matchesTenantId(productTenantId: string, queryTenantId: string): boolean {
+  if (productTenantId === queryTenantId) return true;
+  const tid = queryTenantId.toLowerCase();
+  const ptid = (productTenantId || "").toLowerCase();
+  if ((tid.includes("martins") || tid === "tenant-1" || tid === "a0000000-0000-0000-0000-000000000001") &&
+      (ptid.includes("martins") || ptid === "tenant-1" || ptid === "a0000000-0000-0000-0000-000000000001")) {
+    return true;
+  }
+  if ((tid.includes("sumshi") || tid === "tenant-2" || tid === "a0000000-0000-0000-0000-000000000002") &&
+      (ptid.includes("sumshi") || ptid === "tenant-2" || ptid === "a0000000-0000-0000-0000-000000000002")) {
+    return true;
+  }
+  if ((tid.includes("shama") || tid.includes("favour") || tid === "2bd9900a-c315-40ab-9e26-f59b62ba2a87") &&
+      (ptid.includes("shama") || ptid.includes("favour") || ptid === "2bd9900a-c315-40ab-9e26-f59b62ba2a87")) {
+    return true;
+  }
+  if ((tid.includes("wealth") || tid === "920b105b-cf8f-4397-b5d8-8de25fd42e11") &&
+      (ptid.includes("wealth") || ptid === "920b105b-cf8f-4397-b5d8-8de25fd42e11")) {
+    return true;
+  }
+  if ((tid.includes("shema") || tid === SHEMAU_TENANT_ID) &&
+      (ptid.includes("shema") || ptid === SHEMAU_TENANT_ID)) {
+    return true;
+  }
+  return false;
+}
+
 export async function fetchTenantProducts(tenantId?: string): Promise<HubTenantProduct[]> {
+  let supaRows: HubTenantProduct[] = [];
   try {
     let query = supabase.from("hublet_tenant_products").select("*");
     if (tenantId) query = query.eq("tenant_id", tenantId);
     const { data, error } = await query;
-    if (!error && data && data.length > 0) return data as HubTenantProduct[];
+    if (!error && Array.isArray(data) && data.length > 0) {
+      supaRows = data as HubTenantProduct[];
+    }
   } catch (e) {}
-  
-  const fallback = (await readFallback("hublet_tenant_products_fallback")) as HubTenantProduct[];
-  let allProds = fallback.length > 0 ? fallback : DEFAULT_TENANT_PRODUCTS;
+
+  let serverRows: HubTenantProduct[] = [];
   if (tenantId) {
-    const tid = tenantId.toLowerCase();
-    return allProds.filter(p => {
-      if (p.tenant_id === tenantId) return true;
-      const ptid = p.tenant_id.toLowerCase();
-      // Martins match
-      if ((tid.includes("martins") || tid === "tenant-1" || tid === "a0000000-0000-0000-0000-000000000001") &&
-          (ptid.includes("martins") || ptid === "tenant-1" || ptid === "a0000000-0000-0000-0000-000000000001")) {
-        return true;
+    try {
+      const res = await fetch(`/api/tenants/${tenantId}/products`);
+      if (res.ok) {
+        const parsed = await res.json();
+        if (Array.isArray(parsed)) serverRows = parsed;
       }
-      // Sumshi match
-      if ((tid.includes("sumshi") || tid === "tenant-2" || tid === "a0000000-0000-0000-0000-000000000002") &&
-          (ptid.includes("sumshi") || ptid === "tenant-2" || ptid === "a0000000-0000-0000-0000-000000000002")) {
-        return true;
-      }
-      // Favour / Shama match
-      if ((tid.includes("shama") || tid.includes("favour") || tid === "2bd9900a-c315-40ab-9e26-f59b62ba2a87") &&
-          (ptid.includes("shama") || ptid.includes("favour") || ptid === "2bd9900a-c315-40ab-9e26-f59b62ba2a87")) {
-        return true;
-      }
-      // Wealth match
-      if ((tid.includes("wealth") || tid === "920b105b-cf8f-4397-b5d8-8de25fd42e11") &&
-          (ptid.includes("wealth") || ptid === "920b105b-cf8f-4397-b5d8-8de25fd42e11")) {
-        return true;
-      }
-      return false;
+    } catch (e) {}
+  }
+
+  const fallback = ((await readFallback("hublet_tenant_products_fallback")) as HubTenantProduct[]) || [];
+  const deletedIds = new Set<string>(
+    ((await readFallback("hublet_deleted_tenant_products_fallback")) as string[]) || []
+  );
+
+  const mergedMap = new Map<string, HubTenantProduct>();
+
+  const upsertIntoMap = (item: HubTenantProduct) => {
+    if (!item || !item.id || deletedIds.has(item.id)) return;
+    const prev = mergedMap.get(item.id);
+    if (!prev) {
+      const photos = getProductPhotos(item);
+      mergedMap.set(item.id, {
+        ...item,
+        photos,
+        photo_url: photos[0] || item.photo_url || ""
+      });
+      return;
+    }
+    const prevPhotos = getProductPhotos(prev);
+    const nextPhotos = getProductPhotos(item);
+    const prevTime = prev.updated_at ? new Date(prev.updated_at).getTime() : 0;
+    const nextTime = item.updated_at ? new Date(item.updated_at).getTime() : 0;
+    const mergedPhotos = nextTime >= prevTime && nextPhotos.length > 0
+      ? nextPhotos
+      : (prevPhotos.length > nextPhotos.length ? prevPhotos : (nextPhotos.length > 0 ? nextPhotos : prevPhotos));
+    const winner = nextTime >= prevTime ? item : prev;
+    mergedMap.set(item.id, {
+      ...prev,
+      ...winner,
+      photos: mergedPhotos,
+      photo_url: mergedPhotos[0] || winner.photo_url || prev.photo_url || ""
     });
+  };
+
+  DEFAULT_TENANT_PRODUCTS.forEach(upsertIntoMap);
+  fallback.forEach(upsertIntoMap);
+  serverRows.forEach(upsertIntoMap);
+  supaRows.forEach(upsertIntoMap);
+
+  const allProds = Array.from(mergedMap.values());
+  if (tenantId) {
+    return allProds.filter(p => matchesTenantId(p.tenant_id, tenantId));
   }
   return allProds;
 }
 
 export async function saveTenantProduct(product: HubTenantProduct): Promise<void> {
+  const normalizedPhotos = getProductPhotos(product);
+  const nowIso = new Date().toISOString();
+  const normalizedProduct: HubTenantProduct = {
+    ...product,
+    photos: normalizedPhotos,
+    photo_url: normalizedPhotos[0] || product.photo_url || "",
+    updated_at: nowIso
+  };
+
+  // Unmark deletion if re-saving same ID
   try {
-    const { error } = await supabase.from("hublet_tenant_products").upsert({
-      ...product,
-      updated_at: new Date().toISOString()
-    });
-    if (!error) return;
+    const deletedIds = ((await readFallback("hublet_deleted_tenant_products_fallback")) as string[]) || [];
+    if (deletedIds.includes(normalizedProduct.id)) {
+      await writeFallback("hublet_deleted_tenant_products_fallback", deletedIds.filter(id => id !== normalizedProduct.id));
+    }
   } catch (e) {}
 
+  // 1. Local fallback cache (immediate)
   const current = (await readFallback("hublet_tenant_products_fallback")) as HubTenantProduct[];
   const existingList = current.length > 0 ? current : [...DEFAULT_TENANT_PRODUCTS];
-  const updated = existingList.filter(p => p.id !== product.id);
-  updated.push({ ...product, updated_at: new Date().toISOString() });
+  const updated = existingList.filter(p => p.id !== normalizedProduct.id);
+  updated.push(normalizedProduct);
   await writeFallback("hublet_tenant_products_fallback", updated);
+
+  // 2. Server endpoint persistence (/api/tenants/:id/products)
+  try {
+    await fetch(`/api/tenants/${normalizedProduct.tenant_id}/products`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(normalizedProduct)
+    });
+  } catch (e) {}
+
+  // 3. Supabase persistence (supports both with and without `photos` column)
+  try {
+    const { error } = await supabase.from("hublet_tenant_products").upsert(normalizedProduct);
+    if (error) {
+      // Retry without `photos` column in case ALTER TABLE hasn't been executed yet
+      const { photos: _omitPhotos, ...legacyPayload } = normalizedProduct;
+      await supabase.from("hublet_tenant_products").upsert(legacyPayload);
+    }
+  } catch (e) {}
 }
 
 // -------------------------------------------------------------
@@ -2027,9 +2580,22 @@ export async function updateTenantOrderStatus(
   }
 }
 
-export async function deleteTenantProduct(productId: string): Promise<void> {
+export async function deleteTenantProduct(productId: string, tenantId?: string): Promise<void> {
   try {
     await supabase.from("hublet_tenant_products").delete().eq("id", productId);
+  } catch (e) {}
+
+  if (tenantId) {
+    try {
+      await fetch(`/api/tenants/${tenantId}/products/${productId}`, { method: "DELETE" });
+    } catch (e) {}
+  }
+
+  try {
+    const deletedIds = ((await readFallback("hublet_deleted_tenant_products_fallback")) as string[]) || [];
+    if (!deletedIds.includes(productId)) {
+      await writeFallback("hublet_deleted_tenant_products_fallback", [...deletedIds, productId]);
+    }
   } catch (e) {}
 
   const current = (await readFallback("hublet_tenant_products_fallback")) as HubTenantProduct[];
@@ -2839,6 +3405,9 @@ export async function hitechCoopLogin(
   p_coop_code: string,
   p_pin: string
 ): Promise<CoopLoginResult> {
+  if (!isSupabaseConfigured) {
+    return { ok: false, message: "Cannot reach the server. Check your connection." };
+  }
   try {
     const { data, error } = await supabase.rpc("hitech_coop_login", {
       p_coop_code: p_coop_code.trim(),
@@ -2846,7 +3415,10 @@ export async function hitechCoopLogin(
     });
     return normalizeRpcResponse<CoopLoginResult>(data, error);
   } catch (err: any) {
-    return { ok: false, message: err?.message || "Unable to reach cooperative login service." };
+    return {
+      ok: false,
+      message: formatConnectionErrorMessage(err?.message, "Cannot reach the server. Check your connection."),
+    };
   }
 }
 
@@ -2863,7 +3435,10 @@ export async function hitechCoopChangePin(
     });
     return normalizeRpcResponse<HiTechRpcResult>(data, error);
   } catch (err: any) {
-    return { ok: false, message: err?.message || "Unable to change cooperative PIN." };
+    return {
+      ok: false,
+      message: formatConnectionErrorMessage(err?.message, "Cannot reach the server. Check your connection."),
+    };
   }
 }
 
