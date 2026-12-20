@@ -96,19 +96,19 @@ export default function StorefrontEnquirySection({ tenant }: StorefrontEnquirySe
   return (
     <section
       id="tenant-storefront-enquiry-section"
-      className="w-full rounded-2xl shadow-xl overflow-hidden border border-blue-300/40"
-      style={{ backgroundColor: "#0057ff", color: "#ffffff" }}
+      className="w-full rounded-2xl shadow-lg overflow-hidden border"
+      style={{ backgroundColor: "#071B3A", color: "#FFFFFF", borderColor: "rgba(250, 204, 21, 0.55)" }}
     >
       <button
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
         aria-expanded={isOpen}
-        className="w-full min-h-[64px] px-5 py-3.5 flex items-center justify-between gap-3 text-left transition-opacity hover:opacity-95 cursor-pointer"
-        style={{ backgroundColor: "#0057ff", color: "#ffffff" }}
+        className="w-full min-h-[60px] px-5 py-3.5 flex items-center justify-between gap-3 text-left transition-opacity hover:opacity-95 cursor-pointer"
+        style={{ backgroundColor: "#071B3A", color: "#FFFFFF" }}
       >
         <span
-          className="text-sm sm:text-base font-black tracking-wide leading-snug"
-          style={{ color: "#ffffff" }}
+          className="text-sm sm:text-base font-bold tracking-wide leading-snug"
+          style={{ color: "#FFFFFF" }}
         >
           Want an online store for your business?
         </span>
@@ -116,7 +116,7 @@ export default function StorefrontEnquirySection({ tenant }: StorefrontEnquirySe
           className={`w-5 h-5 flex-shrink-0 transition-transform duration-300 ${
             isOpen ? "rotate-180" : "rotate-0"
           }`}
-          style={{ color: "#ffffff" }}
+          style={{ color: "#FACC15" }}
         />
       </button>
 
@@ -127,12 +127,12 @@ export default function StorefrontEnquirySection({ tenant }: StorefrontEnquirySe
         aria-hidden={!isOpen}
       >
         <div className="overflow-hidden">
-          <div className="px-5 pb-5 pt-1 flex flex-col gap-3 border-t border-white/20">
-            <p className="text-xs sm:text-sm font-medium leading-snug pt-2" style={{ color: "#e8f1ff" }}>
+          <div className="px-5 pb-5 pt-1 flex flex-col gap-3 border-t border-white/15">
+            <p className="text-xs sm:text-sm font-medium leading-snug pt-2" style={{ color: "#FACC15" }}>
               (A digital storefront for your business, or a website for your business)
             </p>
 
-            <p className="text-sm sm:text-base leading-relaxed" style={{ color: "#ffffff" }}>
+            <p className="text-sm sm:text-base leading-relaxed" style={{ color: "#FFFFFF" }}>
               Ask us about a digital storefront for your business. It shows the photos of your business and your products, with prices if you want them. It comes with an affiliate marketing system and a referral marketing network, so people can join, share it on WhatsApp and help you sell.
             </p>
 
@@ -143,22 +143,22 @@ export default function StorefrontEnquirySection({ tenant }: StorefrontEnquirySe
                   target="_blank"
                   rel="noreferrer"
                   onClick={logTap}
-                  className="w-full sm:w-fit px-6 py-3.5 rounded-xl text-sm sm:text-base font-black uppercase tracking-wider flex items-center justify-center gap-2.5 shadow-lg hover:opacity-95 transition-opacity cursor-pointer"
-                  style={{ backgroundColor: "#ffffff", color: "#0052cc" }}
+                  className="w-full sm:w-fit px-6 py-3 rounded-xl text-sm sm:text-base font-bold uppercase tracking-wider flex items-center justify-center gap-2.5 shadow-md hover:opacity-95 transition-opacity cursor-pointer"
+                  style={{ backgroundColor: "#FFFFFF", color: "#071B3A" }}
                 >
-                  <MessageSquare className="w-5 h-5 flex-shrink-0" style={{ color: "#0052cc" }} />
-                  <span style={{ color: "#0052cc" }}>Ask about a storefront</span>
+                  <MessageSquare className="w-5 h-5 flex-shrink-0" style={{ color: "#071B3A" }} />
+                  <span style={{ color: "#071B3A" }}>Ask about a storefront</span>
                 </a>
               ) : (
                 <button
                   type="button"
                   disabled={isHandlingClick}
                   onClick={handlePendingClick}
-                  className="w-full sm:w-fit px-6 py-3.5 rounded-xl text-sm sm:text-base font-black uppercase tracking-wider flex items-center justify-center gap-2.5 shadow-lg hover:opacity-95 disabled:opacity-75 transition-opacity cursor-pointer"
-                  style={{ backgroundColor: "#ffffff", color: "#0052cc" }}
+                  className="w-full sm:w-fit px-6 py-3 rounded-xl text-sm sm:text-base font-bold uppercase tracking-wider flex items-center justify-center gap-2.5 shadow-md hover:opacity-95 disabled:opacity-75 transition-opacity cursor-pointer"
+                  style={{ backgroundColor: "#FFFFFF", color: "#071B3A" }}
                 >
-                  <MessageSquare className="w-5 h-5 flex-shrink-0" style={{ color: "#0052cc" }} />
-                  <span style={{ color: "#0052cc" }}>
+                  <MessageSquare className="w-5 h-5 flex-shrink-0" style={{ color: "#071B3A" }} />
+                  <span style={{ color: "#071B3A" }}>
                     {isHandlingClick ? "Opening WhatsApp..." : "Ask about a storefront"}
                   </span>
                 </button>

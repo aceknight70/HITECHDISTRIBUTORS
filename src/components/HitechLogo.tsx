@@ -1,13 +1,23 @@
 import React, { useState, useEffect } from "react";
-import { motion } from "motion/react";
 import { fetchCompanyLogo } from "../lib/supabase";
 
 interface HitechLogoProps {
   size?: "sm" | "md" | "lg";
+  variant?: "on-light" | "on-navy";
   className?: string;
 }
 
-export const HitechLogo: React.FC<HitechLogoProps> = ({ size = "md", className = "" }) => {
+/**
+ * Preserves the original HiTech Distributors brand mark with its distinctive
+ * stylised first "H" and thin yellow outline (#FACC15) around the lettering
+ * across light and navy colour variations. Renders uploaded Supabase company
+ * logo when configured by management.
+ */
+export const HitechLogo: React.FC<HitechLogoProps> = ({
+  size = "md",
+  variant = "on-light",
+  className = "",
+}) => {
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
 
   useEffect(() => {
@@ -18,19 +28,16 @@ export const HitechLogo: React.FC<HitechLogoProps> = ({ size = "md", className =
         if (mounted && url) {
           setLogoUrl(url);
         }
-      } catch (e) {
-        // Fallback or ignore
+      } catch {
+        // Fallback to vector mark
       }
     };
-    
-    loadLogo();
 
+    loadLogo();
     const handleStorageChange = () => {
       loadLogo();
     };
-
     window.addEventListener("ht_logo_updated", handleStorageChange);
-
     return () => {
       mounted = false;
       window.removeEventListener("ht_logo_updated", handleStorageChange);
@@ -38,176 +45,85 @@ export const HitechLogo: React.FC<HitechLogoProps> = ({ size = "md", className =
   }, []);
 
   if (logoUrl) {
-    const imgHeight = size === "sm" ? "h-6" : size === "md" ? "h-10" : "h-16";
+    const imgHeight = size === "sm" ? "h-8" : size === "md" ? "h-10" : "h-14";
     return (
-      <div className={`inline-flex flex-col select-none ${className}`}>
-        <img 
-          src={logoUrl} 
-          alt="HiTech Logo" 
-          className={`${imgHeight} object-contain rounded bg-slate-950/20`}
-          onError={() => {
-            // Remove broken link and fallback to CSS logo
-            setLogoUrl(null);
-          }}
+      <span className={`inline-flex items-center select-none whitespace-nowrap shrink-0 ${className}`}>
+        <img
+          src={logoUrl}
+          alt="HiTech Distributors"
+          referrerPolicy="no-referrer"
+          className={`${imgHeight} w-auto object-contain`}
+          onError={() => setLogoUrl(null)}
         />
-      </div>
+      </span>
     );
   }
 
-  // Define sizes
-  const sizes = {
-    sm: {
-      hi: "px-1.5 py-0.5 rounded text-[11px] md:text-xs font-black tracking-wide",
-      tech: "px-1.5 py-0.5 rounded text-[11px] md:text-xs font-black tracking-wide",
-      d: "px-1.5 py-0.5 rounded text-[11px] md:text-xs font-black tracking-wide",
-      hub: "px-1.5 py-0.5 rounded bg-[#1a1a2e] text-[11px] md:text-xs tracking-wider font-mono font-bold text-white",
-      gap: "gap-1",
-      sub: "text-[7px] md:text-[8px] tracking-[0.2em] font-bold text-slate-400 mt-0.5 uppercase"
-    },
-    md: {
-      hi: "px-2 py-1 rounded-md text-base font-black tracking-wide",
-      tech: "px-2 py-1 rounded-md text-base font-black tracking-wide",
-      d: "px-2 py-1 rounded-md text-base font-black tracking-wide",
-      hub: "px-2 py-1 rounded-md bg-[#1a1a2e] text-sm tracking-widest font-mono font-bold text-white",
-      gap: "gap-1.5",
-      sub: "text-[9px] md:text-[10px] tracking-[0.2em] font-bold text-slate-400 mt-1 uppercase"
-    },
-    lg: {
-      hi: "px-3 py-1.5 rounded-lg text-2xl md:text-3xl font-black tracking-wide",
-      tech: "px-3 py-1.5 rounded-lg text-2xl md:text-3xl font-black tracking-wide",
-      d: "px-3 py-1.5 rounded-lg text-2xl md:text-3xl font-black tracking-wide",
-      hub: "px-3 py-1.5 rounded-lg bg-[#1a1a2e] text-xl md:text-2xl tracking-[0.15em] font-mono font-bold text-white",
-      gap: "gap-2.5",
-      sub: "text-xs md:text-sm tracking-[0.2em] font-bold text-slate-400 mt-1.5 uppercase"
-    }
-  };
-
-  const currentSize = sizes[size] || sizes.md;
-
-  // Variants for staggered entrance
-  const containerVariants = {
-    hidden: { opacity: 0 },
-    visible: {
-      opacity: 1,
-      transition: {
-        staggerChildren: 0.12,
-        delayChildren: 0.1,
-      }
-    }
-  };
-
-  const itemVariants = {
-    hidden: { x: -30, opacity: 0, scale: 0.95 },
-    visible: {
-      x: 0,
-      opacity: 1,
-      scale: 1,
-      transition: {
-        type: "spring",
-        stiffness: 140,
-        damping: 14
-      }
-    }
-  };
+  const heightClass = size === "sm" ? "h-8" : size === "md" ? "h-10" : "h-14";
+  const wordmarkFill = variant === "on-navy" ? "#FFFFFF" : "#071B3A";
+  const subTextColor = variant === "on-navy" ? "#FFFFFF" : "#071B3A";
 
   return (
-    <motion.div
-      variants={containerVariants}
-      initial="hidden"
-      animate="visible"
-      className={`inline-flex flex-col select-none font-sans ${className}`}
-    >
-      <div className={`flex items-center ${currentSize.gap}`}>
-        {/* HI */}
-        <motion.span
-          variants={itemVariants}
-          className={`${currentSize.hi} bg-[#dc3545] text-white shadow-[0_0_12px_rgba(220,53,69,0.35)]`}
-          whileHover={{ scale: 1.05, filter: "brightness(1.15)" }}
-          animate={{
-            boxShadow: [
-              "0 0 10px rgba(220,53,69,0.3)",
-              "0 0 18px rgba(220,53,69,0.6)",
-              "0 0 10px rgba(220,53,69,0.3)"
-            ]
-          }}
-          transition={{
-            boxShadow: {
-              duration: 2.2,
-              repeat: Infinity,
-              ease: "easeInOut"
-            }
-          }}
-        >
-          HI
-        </motion.span>
-
-        {/* TECH */}
-        <motion.span
-          variants={itemVariants}
-          className={`${currentSize.tech} bg-[#1a73e8] text-white shadow-[0_0_12px_rgba(26,115,232,0.35)]`}
-          whileHover={{ scale: 1.05, filter: "brightness(1.15)" }}
-          animate={{
-            boxShadow: [
-              "0 0 10px rgba(26,115,232,0.3)",
-              "0 0 18px rgba(26,115,232,0.6)",
-              "0 0 10px rgba(26,115,232,0.3)"
-            ]
-          }}
-          transition={{
-            boxShadow: {
-              duration: 2.2,
-              repeat: Infinity,
-              ease: "easeInOut",
-              delay: 0.4
-            }
-          }}
-        >
-          TECH
-        </motion.span>
-
-        {/* D */}
-        <motion.span
-          variants={itemVariants}
-          className={`${currentSize.d} bg-[#28a745] text-white shadow-[0_0_12px_rgba(40,167,69,0.35)]`}
-          whileHover={{ scale: 1.05, filter: "brightness(1.15)" }}
-          animate={{
-            boxShadow: [
-              "0 0 10px rgba(40,167,69,0.3)",
-              "0 0 18px rgba(40,167,69,0.6)",
-              "0 0 10px rgba(40,167,69,0.3)"
-            ]
-          }}
-          transition={{
-            boxShadow: {
-              duration: 2.2,
-              repeat: Infinity,
-              ease: "easeInOut",
-              delay: 0.8
-            }
-          }}
-        >
-          D
-        </motion.span>
-
-        {/* HUB */}
-        <motion.span
-          variants={itemVariants}
-          className={`${currentSize.hub} uppercase flex items-center justify-center`}
-          whileHover={{ scale: 1.05 }}
-          transition={{ duration: 0.25 }}
-        >
-          HUB
-        </motion.span>
-      </div>
-      
-      {/* FULL NAME */}
-      <motion.span 
-        variants={itemVariants}
-        className={currentSize.sub}
+    <span className={`inline-flex items-center gap-2.5 select-none whitespace-nowrap shrink-0 ${className}`}>
+      <svg
+        viewBox="0 0 218 52"
+        className={`${heightClass} w-auto shrink-0`}
+        role="img"
+        aria-label="HiTech Distributors"
+        xmlns="http://www.w3.org/2000/svg"
       >
-        HiTech Distributors
-      </motion.span>
-    </motion.div>
+        {/* Stylised first H badge in official Navy (#071B3A) & Red (#D71920) with thin yellow outline */}
+        <rect
+          x="1.5"
+          y="2"
+          width="48"
+          height="48"
+          rx="6"
+          fill="#071B3A"
+          stroke="#FACC15"
+          strokeWidth="1.5"
+        />
+        {/* Stylised architectural first H with angled crossbar */}
+        <path
+          d="M12 10H20V22L31 18V10H39V42H31V27L20 31V42H12V10Z"
+          fill="#FFFFFF"
+          stroke="#FACC15"
+          strokeWidth="1.15"
+          strokeLinejoin="round"
+        />
+        {/* Sharp HiTech red energy slash across the stylised H */}
+        <polygon points="10,27 41,16 41,21 10,32" fill="#D71920" />
+
+        {/* Wordmark "HiTech" with subtle thin yellow outline around lettering */}
+        <text
+          x="60"
+          y="30"
+          fontFamily="Archivo, system-ui, sans-serif"
+          fontWeight="800"
+          fontSize="26"
+          letterSpacing="-0.5"
+          fill={wordmarkFill}
+          stroke="#FACC15"
+          strokeWidth="0.7"
+          paintOrder="stroke fill"
+        >
+          Hi<tspan fill="#D71920">Tech</tspan>
+        </text>
+
+        {/* Subtitle "DISTRIBUTORS" */}
+        <text
+          x="61"
+          y="45"
+          fontFamily="Plus Jakarta Sans, system-ui, sans-serif"
+          fontWeight="700"
+          fontSize="10"
+          letterSpacing="3.1"
+          fill={subTextColor}
+          opacity="0.88"
+        >
+          DISTRIBUTORS
+        </text>
+      </svg>
+    </span>
   );
 };
-

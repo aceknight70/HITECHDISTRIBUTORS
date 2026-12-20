@@ -1,80 +1,92 @@
-@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,300..900;1,300..900&family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-serif: "Playfair Display", Georgia, serif;
+  --font-display: "Archivo", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --color-hitech-navy: #071B3A;
+  --color-hitech-red: #D71920;
+  --color-hitech-grey: #F4F6F9;
+  --color-hitech-yellow: #FACC15;
 }
 
 :root {
-  --dk: #f8fafc;          /* Light Off-White Background */
-  --dk2: #ffffff;         /* Pure White Card */
-  --dk3: #f1f5f9;         /* Lighter Gray for Hover/Highlights */
-  --rd: #3b82f6;          /* Bright Electric Blue Accent */
-  --rd2: #1d4ed8;         /* Deep Blue */
-  --bl: #1e293b;          /* Dark Buttons */
-  --bl2: #334155;         /* Dark Buttons hover */
-  --yl: #0284c7;          /* Sky-600 */
-  --cr: #0f172a;          /* Slate-900 Dark Text */
-  --mu: #64748b;          /* Slate-500 Muted Text */
-  --gr: #10b981;          /* Emerald Green Accent */
-  --border: #e2e8f0;      /* Slate-200 Borders */
-  --gborder: #cbd5e1;     /* Slate-300 Borders */
+  --ht-navy: #071B3A;
+  --ht-red: #D71920;
+  --ht-white: #FFFFFF;
+  --ht-grey: #F4F6F9;
+  --ht-yellow: #FACC15;
+
+  --dk: #F4F6F9;          /* Light Grey Background */
+  --dk2: #FFFFFF;         /* Pure White Card */
+  --dk3: #ECEFF4;         /* Subtle Hover / Divider Surface */
+  --rd: #D71920;          /* Official HiTech Red */
+  --rd2: #B5141A;         /* Darker Hover Red */
+  --bl: #071B3A;          /* Official HiTech Navy */
+  --bl2: #0F2952;         /* Navy Hover */
+  --yl: #071B3A;          /* Primary structural accent */
+  --cr: #071B3A;          /* Primary ink */
+  --mu: #4B5563;          /* Accessible muted slate ink */
+  --gr: #0F766E;          /* Semantic confirmed/WhatsApp accent */
+  --border: #E2E6ED;      /* Hairline Border */
+  --gborder: #CBD2DC;     /* Stronger Hairline */
+}
+
+html {
+  scroll-behavior: smooth;
 }
 
 body {
-  background-color: var(--dk);
-  color: var(--cr);
+  background-color: var(--ht-white);
+  color: var(--ht-navy);
   font-family: var(--font-sans);
   overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, .font-display {
+  font-family: var(--font-display);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
 
 ::-webkit-scrollbar { width: 6px; height: 6px; }
-::-webkit-scrollbar-track { background: var(--dk); }
-::-webkit-scrollbar-thumb { background: var(--gborder); }
-::-webkit-scrollbar-thumb:hover { background: var(--yl); }
+::-webkit-scrollbar-track { background: var(--ht-grey); }
+::-webkit-scrollbar-thumb { background: var(--gborder); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--ht-navy); }
 
-nav {
-  background-color: #ffffff !important;
-  border-top: 2px solid var(--border) !important;
-}
-nav div button {
-  color: #64748b !important;
-  transition: all 0.2s ease-in-out;
-}
-nav div button:hover {
-  color: #0f172a !important;
-  background-color: #f1f5f9 !important;
-}
-nav div button[class*="text-red-700"], nav div button[class*="font-bold"] {
-  color: #0f172a !important;
-  border-top: 3px solid #0f172a !important;
-  font-weight: 800 !important;
-  background-color: #f8fafc !important;
-}
-
-/* Form inputs */
-input, select, textarea {
-  color: #0f172a !important;
-  border-color: var(--border) !important;
-}
-input::placeholder, textarea::placeholder {
-  color: #64748b !important;
-  opacity: 0.8;
-}
-
+/* Keep legacy bottom navbar styling only for .navbar inside the inStore room shell */
 nav.navbar {
+  background-color: #FFFFFF !important;
+  border-top: 2px solid #071B3A !important;
   position: fixed !important;
   bottom: 0 !important;
   left: 0 !important;
   right: 0 !important;
   z-index: 1000 !important;
-  border-top: 1px solid rgba(255, 255, 255, 0.1) !important;
+  padding-bottom: env(safe-area-inset-bottom, 0px) !important;
+}
+nav.navbar div button {
+  color: #4B5563 !important;
+  transition: color 0.18s ease, background-color 0.18s ease;
+}
+nav.navbar div button:hover {
+  color: #071B3A !important;
+  background-color: #F4F6F9 !important;
+}
+nav.navbar div button[class*="text-red-700"],
+nav.navbar div button[class*="font-bold"] {
+  color: #071B3A !important;
+  border-top: 3px solid #D71920 !important;
+  font-weight: 700 !important;
+  background-color: #F4F6F9 !important;
 }
 
 .content-area {
-  padding-bottom: 80px !important;
+  padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px)) !important;
 }
 
 .hide-scrollbar::-webkit-scrollbar {
@@ -85,164 +97,83 @@ nav.navbar {
   scrollbar-width: none;
 }
 
-/* Keep active comparisons clearly marked */
-.bg-blue-950\/60 { background-color: #e0f2fe !important; border-color: #bae6fd !important; }
-
-/* Editorial design helpers */
+/* Editorial border helpers for legacy internal rooms */
 .editorial-border {
   border: 1px solid var(--border);
 }
-
 .editorial-border-thick {
-  border: 2px solid var(--border);
+  border: 2px solid #071B3A;
 }
-
 .editorial-shadow {
-  box-shadow: 4px 4px 0px 0px rgba(26, 42, 74, 1);
+  box-shadow: 4px 4px 0px 0px rgba(7, 27, 58, 1);
 }
-
 .editorial-shadow-sm {
-  box-shadow: 2px 2px 0px 0px rgba(26, 42, 74, 1);
+  box-shadow: 2px 2px 0px 0px rgba(7, 27, 58, 1);
 }
 
 @keyframes marquee {
   0% { transform: translateX(0%); }
   100% { transform: translateX(-100%); }
 }
-
 .animate-marquee {
   animation: marquee 30s linear infinite;
   display: inline-block;
   padding-left: 100%;
 }
-
 .group:hover .pause-marquee {
   animation-play-state: paused;
 }
 
-/* Make all text bold */
-* {
-    font-weight: 600 !important;
+/* Scoped contrast safety strictly for legacy internal dark containers (.ht-legacy-shell)
+   so the new public homepage (.ht-public-home) maintains pristine typography & WCAG contrast. */
+.ht-legacy-shell .bg-slate-700,
+.ht-legacy-shell .bg-slate-800,
+.ht-legacy-shell .bg-slate-900,
+.ht-legacy-shell .bg-slate-950,
+.ht-legacy-shell .bg-black,
+.ht-legacy-shell .bg-slate-900\/95,
+.ht-legacy-shell .bg-slate-900\/90,
+.ht-legacy-shell .bg-slate-950\/90,
+.ht-legacy-shell .bg-slate-950\/80,
+.ht-legacy-shell .bg-\[\#071B3A\],
+.ht-legacy-shell .bg-\[\#1a2a4a\],
+.ht-legacy-shell .bg-\[\#0f172a\] {
+  color: #FFFFFF;
 }
 
-[class*="font-bold"] {
-    font-weight: 700 !important;
+.ht-legacy-shell input.bg-white,
+.ht-legacy-shell textarea.bg-white,
+.ht-legacy-shell select.bg-white {
+  background-color: #FFFFFF !important;
+  color: #071B3A !important;
 }
 
-[class*="font-black"] {
-    font-weight: 900 !important;
-}
-
-/* Faint/Grey text overrides */
-
-/* 1. Strip faint/grey text colors BEFORE background text rules so they inherit from their nearest light/dark container */
-[class*="text-slate-"],
-[class*="text-gray-"],
-[class*="text-\[\#555555\]"],
-[class*="text-\[var\(--mu\)\]"],
-[class*="text-\[var\(--cr\)\]"],
-[class*="text-\[\#1a1a2e\]"],
-[class*="text-\[\#0f172a\]"],
-[class*="text-black\/"],
-[class*="text-white\/"] {
-    color: inherit !important;
-}
-
-/* 2. Define pure text colors for light backgrounds */
-body, .bg-white, .bg-slate-50, .bg-slate-100, .bg-slate-200, .bg-red-50, .bg-amber-50, .bg-blue-50, .bg-emerald-50, .bg-\[\#ffffff\], .bg-\[var\(--dk\)\], .bg-\[var\(--dk2\)\], .bg-\[var\(--dk3\)\] {
-    color: #1a1a2e !important;
-}
-
-/* 3. Define pure text colors for dark backgrounds (wins over text-slate-* on the same element) */
-.bg-slate-700, .bg-slate-800, .bg-slate-900, .bg-slate-950, .bg-black,
-.bg-slate-900\/95, .bg-slate-900\/90, .bg-slate-900\/85, .bg-slate-900\/80, .bg-slate-900\/70, .bg-slate-900\/60, .bg-slate-900\/50, .bg-slate-900\/40,
-.bg-slate-950\/95, .bg-slate-950\/90, .bg-slate-950\/85, .bg-slate-950\/80, .bg-slate-950\/70, .bg-slate-950\/60, .bg-slate-950\/50, .bg-slate-950\/40,
-.bg-slate-800\/90, .bg-slate-800\/80, .bg-slate-800\/60, .bg-slate-800\/40,
-.bg-black\/90, .bg-black\/85, .bg-black\/80, .bg-black\/60,
-.from-slate-900, .from-slate-950,
-.bg-\[\#1a2a4a\], .bg-\[\#0a0f1c\], .bg-\[\#0f172a\], .bg-\[\#16233b\], .bg-\[\#1e293b\], .bg-\[\#1a1a2e\],
-.bg-\[var\(--bl\)\], .bg-\[var\(--bl2\)\],
-.bg-purple-950, .bg-purple-900, .bg-purple-800, .bg-purple-700, .bg-purple-600,
-.bg-emerald-950, .bg-emerald-900, .bg-emerald-800, .bg-emerald-700, .bg-emerald-600,
-.bg-red-950, .bg-red-900, .bg-red-800, .bg-red-700, .bg-red-600,
-.bg-amber-950, .bg-amber-900, .bg-amber-800, .bg-amber-700, .bg-amber-600,
-.bg-blue-950, .bg-blue-900, .bg-blue-800, .bg-blue-700, .bg-blue-600,
-.bg-purple-950\/90, .bg-purple-950\/80, .bg-purple-950\/60, .bg-purple-950\/50, .bg-purple-950\/40,
-.bg-emerald-950\/90, .bg-emerald-950\/80, .bg-emerald-950\/60, .bg-emerald-950\/50, .bg-emerald-950\/40,
-.bg-red-950\/90, .bg-red-950\/80, .bg-red-950\/70, .bg-red-950\/60, .bg-red-950\/50, .bg-red-950\/40,
-.bg-amber-950\/90, .bg-amber-950\/80, .bg-amber-950\/60, .bg-amber-950\/50, .bg-amber-950\/40,
-.bg-blue-950\/90, .bg-blue-950\/80, .bg-blue-950\/40 {
-    color: #ffffff !important;
-}
-
-/* 4. Restore intended colored text */
-[class*="text-red-"] { color: #ef4444 !important; }
-[class*="text-amber-"] { color: #f59e0b !important; }
-[class*="text-emerald-"] { color: #10b981 !important; }
-[class*="text-green-"] { color: #22c55e !important; }
-[class*="text-blue-"] { color: #3b82f6 !important; }
-[class*="text-\[var\(--yl\)\]"] { color: var(--yl) !important; }
-[class*="text-\[var\(--gr\)\]"] { color: var(--gr) !important; }
-[class*="text-purple-"] { color: #a855f7 !important; }
-[class*="text-[#1a3a6b]"], .text-\[\#1a3a6b\] { color: #1a3a6b !important; }
-[class*="text-[#1a73e8]"], .text-\[\#1a73e8\] { color: #1a73e8 !important; }
-[class*="text-[#e8f0fe]"], .text-\[\#e8f0fe\] { color: #e8f0fe !important; }
-
-/* 5. Force text white or black if color inherit fails on specific elements */
-.text-white { color: #ffffff !important; }
-.text-black { color: #000000 !important; }
-
-/* Bright biro blue utility */
-.text-biro-blue, [class*="text-biro-blue"] {
-  color: #0052cc !important;
-}
-
-/* 6. Form inputs contrast rules:
-   - White-background input fields MUST have dark black text (#0f172a) so typing is clearly visible.
-   - Dark background inputs & selects keep white text.
-   - Both rules hold simultaneously.
-*/
-input, textarea, select {
-  color: #0f172a !important;
-}
-
-input.bg-white, input[class*="bg-white"],
-input.bg-slate-50, input[class*="bg-slate-50"],
-textarea.bg-white, textarea[class*="bg-white"],
-textarea.bg-slate-50, textarea[class*="bg-slate-50"],
-select.bg-white, select[class*="bg-white"],
-select.bg-slate-50, select[class*="bg-slate-50"] {
-  background-color: #ffffff !important;
-  color: #0f172a !important;
-}
-
-input.bg-slate-950, input[class*="bg-slate-950"],
-input.bg-slate-900, input[class*="bg-slate-900"],
-textarea.bg-slate-950, textarea[class*="bg-slate-950"],
-textarea.bg-slate-900, textarea[class*="bg-slate-900"],
-select.bg-slate-950, select[class*="bg-slate-950"],
-select.bg-slate-900, select[class*="bg-slate-900"],
-select[class*="bg-slate-8"],
-select[class*="bg-emerald-950"],
-select[class*="bg-blue-950"],
-select[class*="bg-orange-950"],
-select[class*="bg-purple-950"] {
-  color: #ffffff !important;
+.ht-legacy-shell input.bg-slate-950,
+.ht-legacy-shell input.bg-slate-900,
+.ht-legacy-shell textarea.bg-slate-950,
+.ht-legacy-shell textarea.bg-slate-900,
+.ht-legacy-shell select.bg-slate-950,
+.ht-legacy-shell select.bg-slate-900 {
+  color: #FFFFFF !important;
   background-color: #020617 !important;
 }
 
-.bg-slate-800 input.bg-transparent,
-.bg-slate-900 input.bg-transparent,
-.bg-slate-950 input.bg-transparent {
-  color: #ffffff !important;
-}
-
-/* Make prices extra bold */
-.price {
-    font-weight: 800 !important;
+/* Form focus accessibility */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid #071B3A;
+  outline-offset: 2px;
 }
 
 /* Keep small text readable */
-small, .small-text {
-    font-weight: 500 !important;
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

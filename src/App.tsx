@@ -88,6 +88,12 @@ import MasterSection from "./MasterSection";
 import TenantSelfService from "./TenantSelfService";
 import TenantPhotoLightbox from "./components/TenantPhotoLightbox";
 import { GalleryCard, getCategoryFallbackImage } from "./components/GalleryCard";
+import { InternalShop } from "./components/InternalShop";
+import { HubletTopNav } from "./components/HubletTopNav";
+import { TenantFloatingMenu } from "./components/TenantFloatingMenu";
+import { LegalPageModal, LegalPageId } from "./components/LegalPageModal";
+import { ArticleModal } from "./components/ArticleModal";
+import { EDITORIAL_ARTICLES, EditorialArticle } from "./data/articles";
 
 // Global constant fallback config
 const WA_SALES = "2348065210611"; 
@@ -1168,6 +1174,9 @@ export default function App() {
     apc: true,
     felicity: true
   });
+  const [activeArticle, setActiveArticle] = useState<EditorialArticle | null>(null);
+  const [activeLegalPage, setActiveLegalPage] = useState<LegalPageId | null>(null);
+  const [shopSearchQuery, setShopSearchQuery] = useState("");
   const [managerLoginCode, setManagerLoginCode] = useState("");
   const [managerLoginPin, setManagerLoginPin] = useState("");
   const [managerError, setManagerError] = useState("");
@@ -3860,55 +3869,58 @@ Issue: ${escDesc}`;
         </div>
       ) : (
         // Main App Experience
-        <div className="flex flex-col flex-grow bg-[var(--dk)] pb-24">
+        <div className="ht-legacy-shell flex flex-col flex-grow bg-[var(--dk)]">
           
-          {/* 3.4 Topboard - Fixed top bar */}
-          <header className="sticky top-0 z-40 w-full bg-[var(--dk)]/95 backdrop-blur-md border-b-4 border-[#1a2a4a] py-3 px-4 flex justify-between items-center">
-            <div className="flex items-center gap-2 overflow-x-auto overflow-y-hidden hide-scrollbar">
-              <button onClick={handleBack} className="h-[44px] px-3 font-bold text-sm flex justify-center items-center bg-white text-[#1a2a4a] border border-[#1a2a4a] rounded shadow-sm hover:bg-slate-100 transition-colors flex-shrink-0 whitespace-nowrap">
-                &larr; Back
-              </button>
-              {enteredTenant && !activeTenantSpace && (
-                <button
-                  onClick={() => {
-                    setActiveTenantSpace(enteredTenant);
-                    setInStore(true);
-                  }}
-                  className="h-[44px] px-3 font-bold text-xs flex justify-center items-center bg-emerald-600 hover:bg-emerald-500 text-white border border-emerald-400 rounded shadow-sm transition-colors flex-shrink-0 whitespace-nowrap cursor-pointer gap-1.5"
-                  title={`Direct return to ${enteredTenant.tenant_name}'s storefront`}
-                >
-                  <Store className="w-3.5 h-3.5 text-white" />
-                  <span>← {enteredTenant.tenant_name.split(' ')[0]}'s Store</span>
-                </button>
-              )}
-              <button onClick={() => setInStore(false)} className="h-[44px] w-[44px] flex justify-center items-center border border-[#1a2a4a] bg-white text-black hover:bg-[#1a2a4a] hover:text-white transition-colors rounded flex-shrink-0">
-                <Home className="w-5 h-5" />
-              </button>
-              <div className="flex-shrink-0 min-w-0 hidden sm:block">
-                <HitechLogo size="sm" className="ml-1" />
-              </div>
-            </div>
-
-            <div className="flex items-center gap-1.5 flex-shrink-0">
-              <button 
-                onClick={() => setShowGuide(true)} 
-                className="h-[44px] px-3 font-bold text-xs flex justify-center items-center bg-blue-50/10 text-blue-400 border border-blue-900/50 rounded shadow-sm hover:bg-blue-900/30 hover:text-blue-300 transition-colors whitespace-nowrap mr-1"
-              >
-                ℹ️ Guide
-              </button>
-              <span className="text-[9px] font-mono uppercase tracking-wider bg-[#1a2a4a] text-white px-2.5 py-1 border border-[#1a2a4a] flex items-center gap-1">
-                <span>{currentRoom}</span>
-              </span>
-              {cart.length > 0 && (
-                <button onClick={() => setCurrentRoom("invoice")} className="relative p-1.5 border border-[#1a2a4a] bg-white text-black">
-                  <ShoppingCart className="w-4 h-4" />
-                  <span className="absolute -top-1 -right-1 bg-red-700 text-white text-[8px] w-3.5 h-3.5 rounded-full flex items-center justify-center font-bold">
-                    {cart.length}
-                  </span>
-                </button>
-              )}
-            </div>
-          </header>
+          {/* Dual Navigation — Complementary Top Navigation Bar (inStore only) */}
+          <HubletTopNav
+            currentRoom={currentRoom}
+            searchQuery={shopSearchQuery}
+            onSearchChange={(q) => {
+              setShopSearchQuery(q);
+              if (currentRoom !== "showroom" && q.trim().length > 0) {
+                setCurrentRoom("showroom");
+              }
+            }}
+            onSearchSubmit={(q) => {
+              setShopSearchQuery(q);
+              setCurrentRoom("showroom");
+              window.setTimeout(() => {
+                document
+                  .getElementById("shop-full-catalogue")
+                  ?.scrollIntoView({ behavior: "smooth", block: "start" });
+              }, 80);
+            }}
+            onBack={handleBack}
+            onGoHome={() => setInStore(false)}
+            onGoShop={() => {
+              setActiveCategory(null);
+              setCurrentRoom("showroom");
+            }}
+            onOpenInvoice={() => setCurrentRoom("invoice")}
+            onOpenGuide={() => setShowGuide(true)}
+            onOpenOwnerAccess={() => {
+              setTenantSelfServiceInitialTenant(null);
+              setShowTenantSelfService(true);
+            }}
+            onOpenStaffRoom={() => setCurrentRoom("staff")}
+            onOpenManagerHub={() => setCurrentRoom("manager")}
+            onOpenCoopRequestCheck={() => {
+              setCoopMyRequestPrefill("");
+              setShowCoopMyRequest(true);
+            }}
+            onOpenInviteCheck={() => setShowCheckMyInvite(true)}
+            cartCount={cart.length}
+            enteredTenant={enteredTenant}
+            activeTenantSpace={activeTenantSpace}
+            onReturnToTenant={() => {
+              if (enteredTenant) {
+                setActiveTenantSpace(enteredTenant);
+                setInStore(true);
+              }
+            }}
+            hitechSession={hitechSession}
+            authenticatedMerchantSession={authenticatedMerchantSession}
+          />
 
           {/* Persistent Customer Tenant Referral Bar */}
           {enteredTenant && !activeTenantSpace && (
@@ -3940,96 +3952,39 @@ Issue: ${escDesc}`;
           )}
 
           {/* Dynamic Room Content */}
-          <main className="content-area flex-grow p-4 overflow-y-auto max-w-[430px] mx-auto w-full">
+          <main
+            className={`content-area flex-grow overflow-y-auto mx-auto w-full ${
+              currentRoom === "showroom"
+                ? "max-w-7xl px-3 sm:px-6 lg:px-8 py-4"
+                : "max-w-[430px] p-4"
+            }`}
+          >
             
-            {/* Showroom Room */}
+            {/* Showroom Room — Redesigned Internal Electronics Shop */}
             {currentRoom === "showroom" && (
               <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
-                <Teleprompter text="Welcome to the Showroom! Browse our full product catalogue by category. Select a category to view products, and click 'Add to Order' to start building your order." />
-                <PresetSelector />
-                <div className="mb-8 p-6 bg-[var(--dk)] border-4 border-[#1a2a4a] shadow-[8px_8px_0px_0px_rgba(26,42,74,1)]">
-                  <h3 className="text-black font-black uppercase text-2xl tracking-tighter mb-2 flex items-center gap-2">
-                    <Building className="w-6 h-6" /> HiTech Distributors Hub
-                  </h3>
-                  <p className="text-sm font-mono text-slate-500 uppercase tracking-widest mb-4">{STORE.addr}</p>
-                  <div className="flex gap-3 items-center text-xs font-bold uppercase border-t-2 border-[#1a2a4a] pt-4">
-                    <span className={`w-3 h-3 border-2 border-[#1a2a4a] ${managerAvailable ? "bg-green-500" : "bg-red-500 animate-pulse"}`} />
-                    <span className="text-black">{managerAvailable ? "Manager Available In-Store" : "Manager Busy / On-Site"}</span>
-                  </div>
-                </div>
-
-                {!activeCategory ? (
-                  <>
-                    <h4 className="text-[10px] font-bold uppercase tracking-[.3em] text-slate-400 mb-4 border-b-2 border-[#1a2a4a] pb-2">Browse Directory</h4>
-                    <div className="grid grid-cols-2 gap-px bg-[#1a2a4a] border-2 border-[#1a2a4a] mb-8">
-                      {CATEGORIES.map((cat, idx) => {
-                        const count = displayedProducts.filter(p => p.cat === cat.id).length;
-                        const indexStr = String(idx + 1).padStart(2, '0');
-                        return (
-                          <button
-                            key={cat.id}
-                            onClick={() => setActiveCategory(cat.id)}
-                            className="bg-[var(--dk)] p-5 flex flex-col justify-between hover:invert transition-all cursor-pointer group min-h-[140px] text-left"
-                          >
-                            <div className="flex justify-between items-start w-full">
-                              <span className="text-3xl font-serif italic font-light text-black opacity-80">{indexStr}</span>
-                              <div className="text-black opacity-50 group-hover:opacity-100 transition-opacity">
-                                {cat.id === "laptops" && <Laptop className="w-5 h-5" />}
-                                {cat.id === "printers" && <Printer className="w-5 h-5" />}
-                                {cat.id === "desktops" && <Monitor className="w-5 h-5" />}
-                                {cat.id === "cameras" && <Camera className="w-5 h-5" />}
-                                {cat.id === "cctv" && <Shield className="w-5 h-5" />}
-                                {cat.id === "networking" && <Network className="w-5 h-5" />}
-                                {cat.id === "monitors" && <Tv className="w-5 h-5" />}
-                                {cat.id === "software" && <Cpu className="w-5 h-5" />}
-                                {cat.id === "accessories" && <FolderPlus className="w-5 h-5" />}
-                                {cat.id === "phones" && <Smartphone className="w-5 h-5" />}
-                              </div>
-                            </div>
-                            <div className="mt-4">
-                              <h5 className="font-bold text-lg uppercase leading-tight text-black">{cat.name}</h5>
-                              <p className="text-[9px] font-mono font-bold tracking-widest uppercase opacity-50 text-black mt-1">{count} entries</p>
-                            </div>
-                          </button>
-                        );
-                      })}
-                      
-                      {/* Special 11th Solar Hub tile */}
-                      <button
-                        onClick={() => setCurrentRoom("solar")}
-                        className="bg-[var(--dk)] p-5 flex flex-col justify-between hover:bg-[#1a2a4a] hover:text-white transition-all cursor-pointer group min-h-[140px] text-left col-span-2 border-t border-[#1a2a4a]"
-                      >
-                        <div className="flex justify-between items-start w-full">
-                          <span className="text-3xl font-serif italic font-light opacity-80">11</span>
-                          <div className="text-[#dc3545]">
-                            <Sun className="w-6 h-6 animate-spin" style={{ animationDuration: "10s" }} />
-                          </div>
-                        </div>
-                        <div className="mt-4">
-                          <h5 className="font-bold text-xl uppercase leading-tight">Solar Infrastructure</h5>
-                          <p className="text-[9px] font-mono font-bold tracking-widest uppercase opacity-50 mt-1">{displayedSolarProducts.length} entries</p>
-                        </div>
-                      </button>
-                    </div>
-                  </>
-                ) : (
-                  <div>
-                    <div className="flex justify-between items-end mb-6 border-b-4 border-[#1a2a4a] pb-4">
-                      <button onClick={() => setActiveCategory(null)} className="text-[10px] font-bold uppercase tracking-wider text-black flex items-center gap-2 hover:opacity-50">
-                        <span className="text-lg">←</span> Back
-                      </button>
-                      <h4 className="text-3xl font-black uppercase tracking-tighter text-black leading-none">
-                        {CATEGORIES.find(c => c.id === activeCategory)?.name}
-                      </h4>
-                    </div>
-
-                    <div className="flex flex-col gap-4">
-                      {(activeCategory === "printers" ? products : displayedProducts).filter(p => p.cat === activeCategory).map((p, index) => (
-                        <ProductCard key={p.id} p={p} index={products.indexOf(p)} onAdd={addToCart} onView={setSelectedProduct} onAskCoop={handleOpenCoopRequest} displayPrice={getDisplayPrice(p)} />
-                      ))}
-                    </div>
-                  </div>
-                )}
+                <InternalShop
+                  products={products}
+                  displayedProducts={displayedProducts}
+                  solarProducts={displayedSolarProducts}
+                  activeCategory={activeCategory}
+                  onSelectCategory={(catId) => setActiveCategory(catId)}
+                  onOpenSolar={() => setCurrentRoom("solar")}
+                  onAddToCart={addToCart}
+                  onViewProduct={setSelectedProduct}
+                  onAskCoop={handleOpenCoopRequest}
+                  onOpenInvoice={() => setCurrentRoom("invoice")}
+                  cartCount={cart.length}
+                  getDisplayPrice={getDisplayPrice}
+                  storefrontImage={storefrontImage}
+                  storeAddr={STORE.addr}
+                  managerAvailable={managerAvailable}
+                  currentPreset={currentPreset}
+                  presetSlot={<PresetSelector />}
+                  searchQuery={shopSearchQuery}
+                  onSearchQueryChange={setShopSearchQuery}
+                  hideDuplicateTopControls={true}
+                />
               </motion.div>
             )}
 
@@ -7068,8 +7023,8 @@ Issue: ${escDesc}`;
                         onChange={(e) => setCsvText(e.target.value)}
                         className="bg-slate-950 border border-slate-800 text-xs text-[var(--cr)] rounded-lg p-2 outline-none font-mono text-[10px] w-full"
                       />
-                      <button onClick={handleCsvImport} className="w-full py-2 bg-[var(--bl)] hover:bg-blue-600 text-white rounded text-xs font-bold uppercase tracking-wider">
-                        Import CSV Sheet Catalog
+                      <button onClick={() => handleCsvImport("append")} className="w-full py-2 bg-[var(--bl)] hover:bg-blue-600 text-white rounded text-xs font-bold uppercase tracking-wider">
+                        Import & Append CSV Sheet Catalog
                       </button>
                       {csvStatus && <p className="text-[10px] text-emerald-400 font-mono text-center">{csvStatus}</p>}
                     </div>
@@ -8441,7 +8396,7 @@ Issue: ${escDesc}`;
 
         return (
         <div 
-          className="fixed inset-0 z-[2300] w-full h-[100dvh] max-h-[100dvh] overflow-y-scroll overscroll-contain bg-slate-950 text-white flex flex-col font-sans select-text scroll-smooth touch-auto"
+          className="ht-legacy-shell fixed inset-0 z-[2300] w-full h-[100dvh] max-h-[100dvh] overflow-y-scroll overscroll-contain bg-slate-950 text-white flex flex-col font-sans select-text scroll-smooth touch-auto"
           style={{ WebkitOverflowScrolling: "touch" }}
         >
           {/* Standalone Brand Navigation Header */}
@@ -8617,7 +8572,7 @@ Issue: ${escDesc}`;
           </header>
 
           {/* Main Scrollable Content */}
-          <main className="w-full max-w-4xl mx-auto px-4 py-6 flex flex-col gap-8 pb-40 flex-grow">
+          <main className="w-full max-w-4xl mx-auto px-4 py-6 flex flex-col gap-8 pb-24 flex-grow">
             
             {/* Storefront Notification & Quick Navigation */}
             <div className="flex items-center justify-between bg-slate-900/90 border border-blue-900/60 rounded-xl px-4 py-2.5 shadow-sm">
@@ -8985,133 +8940,29 @@ Issue: ${escDesc}`;
             )}
           </main>
 
-          {/* Docked Bottom Actions Bar (compact 4 stacked items) */}
-          <footer className="fixed bottom-0 left-0 right-0 z-40 p-1.5 sm:p-2 pointer-events-none">
-            <div className="max-w-lg mx-auto flex flex-col gap-1 bg-slate-900/95 backdrop-blur-md border border-slate-800 rounded-xl p-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.85)] pointer-events-auto">
-              {/* 1) Chat with [tenant first name] */}
-              {tenantOwnWaDigits && (
-                <a
-                  href={`https://wa.me/${tenantOwnWaDigits}?text=${encodeURIComponent(tenantDirectMessage)}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="w-full h-[28px] px-3 rounded-lg flex items-center justify-center gap-1.5 transition-transform active:scale-[0.99] cursor-pointer"
-                  style={{
-                    background: "linear-gradient(135deg, #facc15 0%, #eab308 32%, #22c55e 72%, #10b981 100%)",
-                    color: "#052e16",
-                    boxShadow: "0 0 12px rgba(250, 204, 21, 0.28), 0 3px 10px rgba(16, 185, 129, 0.2)",
-                    border: "1px solid rgba(254, 240, 138, 0.85)",
-                  }}
-                >
-                  <MessageSquare className="w-3.5 h-3.5 flex-shrink-0" style={{ color: "#052e16" }} />
-                  <span className="text-[11px] font-black uppercase tracking-wider leading-none" style={{ color: "#052e16" }}>
-                    Chat with {tenantFirstName}
-                  </span>
-                </a>
-              )}
-
-              {/* 2) Contact HiTech Distributors */}
-              <a
-                href={`https://wa.me/${hitechContactWaDigits}?text=${encodeURIComponent(`Good day HiTech. I am browsing ${activeTenantSpace.tenant_name}. Please send me current prices and availability. Referral code: ${activeTenantSpace.referral_code}`)}`}
-                target="_blank"
-                rel="noreferrer"
-                onClick={() => {
-                  rememberEnteredTenant(activeTenantSpace);
-                  setInvoiceTenantCode(activeTenantSpace.referral_code);
-                }}
-                className="w-full h-[28px] px-3 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-[11px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-sm transition-colors cursor-pointer"
-                style={{ color: "#ffffff" }}
-              >
-                <MessageSquare className="w-3.5 h-3.5 text-white flex-shrink-0" style={{ color: "#ffffff" }} />
-                <span className="leading-none" style={{ color: "#ffffff" }}>Contact HiTech Distributors</span>
-              </a>
-
-              {/* 3) Want an online store? */}
-              {storefrontEnquiryLoaded && storefrontEnquiryWaDigits ? (
-                <a
-                  href={`https://wa.me/${storefrontEnquiryWaDigits}?text=${encodeURIComponent(storefrontEnquiryMessage)}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  onClick={() => {
-                    db.hitechLogStorefrontEnquiry(activeTenantSpace.referral_code)
-                      .then((res) => {
-                        if (!res.ok) {
-                          setStorefrontEnquiryNotice(res.message || "Enquiry tap could not be recorded on the server.");
-                        }
-                      })
-                      .catch((err) => {
-                        setStorefrontEnquiryNotice(
-                          db.formatConnectionErrorMessage(
-                            err?.message,
-                            "Enquiry tap could not be recorded on the server."
-                          )
-                        );
-                      });
-                  }}
-                  className="w-full h-[28px] px-3 rounded-lg text-[11px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-sm hover:opacity-95 transition-opacity cursor-pointer"
-                  style={{ backgroundColor: "#0057ff", color: "#ffffff" }}
-                >
-                  <MessageSquare className="w-3.5 h-3.5 flex-shrink-0" style={{ color: "#ffffff" }} />
-                  <span className="leading-none" style={{ color: "#ffffff" }}>Want an online store?</span>
-                </a>
-              ) : (
-                <button
-                  type="button"
-                  onClick={async () => {
-                    setStorefrontEnquiryNotice(null);
-                    try {
-                      const res = await db.hitechGetEnquiryWhatsapp();
-                      setStorefrontEnquiryWhatsapp(res.number);
-                      setStorefrontEnquiryLoaded(true);
-                      if (res.usedFallback) {
-                        setStorefrontEnquiryNotice(
-                          res.message || `Using fallback enquiry WhatsApp number (${db.STOREFRONT_ENQUIRY_FALLBACK_WHATSAPP}).`
-                        );
-                      }
-                      db.hitechLogStorefrontEnquiry(activeTenantSpace.referral_code).catch(() => {});
-                      const targetDigits = db.formatWhatsAppDigits(res.number || db.STOREFRONT_ENQUIRY_FALLBACK_WHATSAPP);
-                      window.location.assign(`https://wa.me/${targetDigits}?text=${encodeURIComponent(storefrontEnquiryMessage)}`);
-                    } catch (err: any) {
-                      const fallbackDigits = db.formatWhatsAppDigits(db.STOREFRONT_ENQUIRY_FALLBACK_WHATSAPP);
-                      setStorefrontEnquiryNotice(
-                        db.formatConnectionErrorMessage(
-                          err?.message,
-                          `Could not load enquiry WhatsApp number; using fallback (${db.STOREFRONT_ENQUIRY_FALLBACK_WHATSAPP}).`
-                        )
-                      );
-                      window.location.assign(`https://wa.me/${fallbackDigits}?text=${encodeURIComponent(storefrontEnquiryMessage)}`);
-                    }
-                  }}
-                  className="w-full h-[28px] px-3 rounded-lg text-[11px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-sm hover:opacity-95 transition-opacity cursor-pointer"
-                  style={{ backgroundColor: "#0057ff", color: "#ffffff" }}
-                >
-                  <MessageSquare className="w-3.5 h-3.5 flex-shrink-0" style={{ color: "#ffffff" }} />
-                  <span className="leading-none" style={{ color: "#ffffff" }}>Want an online store?</span>
-                </button>
-              )}
-
-              {storefrontEnquiryNotice && (
-                <div className="px-2 py-0.5 rounded bg-amber-950/90 border border-amber-700/80 text-amber-200 text-[10px] font-mono flex items-center justify-center gap-1 text-center">
-                  <AlertCircle className="w-3 h-3 text-amber-400 flex-shrink-0" />
-                  <span>{storefrontEnquiryNotice}</span>
-                </div>
-              )}
-
-              {/* 4) Exit / Out (small red button at the bottom of the bar) */}
-              <div className="flex justify-center">
-                <button
-                  onClick={() => {
-                    setActiveTenantSpace(null);
-                    setInStore(true);
-                  }}
-                  className="px-2.5 py-0.5 bg-slate-950 hover:bg-slate-800 text-red-500 hover:text-red-400 rounded text-[10px] font-bold uppercase tracking-wider border border-red-900/60 transition-colors cursor-pointer leading-tight"
-                  style={{ color: "#ef4444" }}
-                  title="Exit out to main showroom"
-                >
-                  <span className="text-red-500 font-bold" style={{ color: "#ef4444" }}>Exit / Out</span>
-                </button>
-              </div>
-            </div>
-          </footer>
+          {/* Compact Round Floating Quick Actions Trigger */}
+          <TenantFloatingMenu
+            tenant={activeTenantSpace}
+            tenantFirstName={tenantFirstName}
+            tenantOwnWaDigits={tenantOwnWaDigits}
+            tenantDirectMessage={tenantDirectMessage}
+            hitechContactWaDigits={hitechContactWaDigits}
+            storefrontEnquiryWaDigits={storefrontEnquiryWaDigits}
+            storefrontEnquiryLoaded={storefrontEnquiryLoaded}
+            storefrontEnquiryMessage={storefrontEnquiryMessage}
+            storefrontEnquiryNotice={storefrontEnquiryNotice}
+            onSetStorefrontEnquiryWhatsapp={setStorefrontEnquiryWhatsapp}
+            onSetStorefrontEnquiryLoaded={setStorefrontEnquiryLoaded}
+            onSetStorefrontEnquiryNotice={setStorefrontEnquiryNotice}
+            onContactHiTechClick={() => {
+              rememberEnteredTenant(activeTenantSpace);
+              setInvoiceTenantCode(activeTenantSpace.referral_code);
+            }}
+            onExit={() => {
+              setActiveTenantSpace(null);
+              setInStore(true);
+            }}
+          />
         </div>
       );})()}
 
@@ -9850,6 +9701,50 @@ Issue: ${escDesc}`;
             message: res.message || (res.ok ? `PIN updated for ${payload.tenantName}.` : "Failed to update tenant PIN."),
           });
         }}
+      />
+      <ArticleModal
+        article={activeArticle}
+        relatedArticles={
+          activeArticle
+            ? EDITORIAL_ARTICLES.filter((a) => a.id !== activeArticle.id)
+            : []
+        }
+        recommendedProducts={
+          activeArticle
+            ? products.filter((p) => p.cat === activeArticle.relatedCatalogueCategory)
+            : []
+        }
+        onClose={() => setActiveArticle(null)}
+        onSelectArticle={(article) => setActiveArticle(article)}
+        onSelectProduct={(prod) => {
+          setSelectedProduct(prod);
+          setInStore(true);
+          setCurrentRoom("showroom");
+        }}
+        onExploreCategory={(catId) => {
+          if (catId === "solar") {
+            setInStore(true);
+            setCurrentRoom("solar");
+          } else {
+            setActiveCategory(catId);
+            setInStore(true);
+            setCurrentRoom("showroom");
+          }
+        }}
+      />
+
+      <LegalPageModal
+        page={activeLegalPage}
+        onClose={() => setActiveLegalPage(null)}
+        onSelectPage={(page) => setActiveLegalPage(page)}
+        storeAddr={STORE.addr}
+        storePhone={STORE.phone}
+        storeHours={STORE.hours}
+        whatsappUrl={`https://wa.me/${db.formatWhatsAppDigits(
+          hitechContactWhatsapp || db.HITECH_CONTACT_FALLBACK_WHATSAPP
+        )}?text=${encodeURIComponent(
+          "Good day HiTech Distributors. I have an enquiry from the Hublet."
+        )}`}
       />
     </div>
     </>
