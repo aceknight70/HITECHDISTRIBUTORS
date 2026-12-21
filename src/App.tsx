@@ -1480,7 +1480,8 @@ export default function App() {
   // Dynamic Product lists with Preset application
   const [products, setProducts] = useState<Product[]>(initialProducts);
   const [solarProducts, setSolarProducts] = useState<SolarProduct[]>(initialSolarProducts);
-  type PresetType = "DEFAULT" | "PROMO HIGH" | "SEASONAL DEALS" | "WORKBOOK DISPLAY" | "LAST IMPORTED SHEET";
+  const [allDbProducts, setAllDbProducts] = useState<Product[]>([]);
+  type PresetType = "DEFAULT" | "NEW ARRIVALS" | "PROMO HIGH" | "SEASONAL DEALS" | "WORKBOOK DISPLAY" | "LAST IMPORTED SHEET";
   const [roomPresets, setRoomPresets] = useState<Record<string, PresetType>>(() => {
     try {
       const saved = localStorage.getItem("ht_room_presets");
@@ -1495,7 +1496,43 @@ export default function App() {
     localStorage.setItem("ht_room_presets", JSON.stringify(next));
   };
   
-  const [customPresets, setCustomPresets] = useState<Record<string, string[]>>({});
+  const [customPresets, setCustomPresets] = useState<Record<string, string[]>>(() => {
+    try {
+      const saved = localStorage.getItem("ht_custom_presets");
+      if (saved) return JSON.parse(saved);
+    } catch(e) {}
+    return {};
+  });
+  const [presetRangeFrom, setPresetRangeFrom] = useState<string>("131");
+  const [presetRangeTo, setPresetRangeTo] = useState<string>("155");
+  const [presetAdjusterMsg, setPresetAdjusterMsg] = useState<string>("");
+
+  const getDefaultRangeForPreset = (preset: string): { from: number; to: number } | null => {
+    if (preset === "DEFAULT") return { from: 131, to: 155 };
+    if (preset === "NEW ARRIVALS") return { from: 1031, to: 1047 };
+    return null;
+  };
+
+  useEffect(() => {
+    const savedList = customPresets[currentPreset];
+    if (savedList && savedList.length > 0) {
+      const nums = savedList.map(Number).filter(n => !Number.isNaN(n));
+      if (nums.length > 0) {
+        setPresetRangeFrom(String(Math.min(...nums)));
+        setPresetRangeTo(String(Math.max(...nums)));
+        return;
+      }
+    }
+    const def = getDefaultRangeForPreset(currentPreset);
+    if (def) {
+      setPresetRangeFrom(String(def.from));
+      setPresetRangeTo(String(def.to));
+    } else {
+      setPresetRangeFrom("");
+      setPresetRangeTo("");
+    }
+  }, [currentPreset, customPresets]);
+
   const [displayFloorSelection, setDisplayFloorSelection] = useState<string[]>(() => {
     const saved = localStorage.getItem("ht_display_floor_config");
     if (saved) {
@@ -1515,6 +1552,8 @@ export default function App() {
         let defaultList: string[] = [];
         if (editingPreset === "DEFAULT") {
           defaultList = DEFAULT_CSV_DATA.map(p => String(p.displayOrder));
+        } else if (editingPreset === "NEW ARRIVALS") {
+          defaultList = Array.from({ length: 17 }, (_, i) => String(1031 + i));
         } else {
           let list = products;
           if (editingPreset === "PROMO HIGH") list = list.filter(p => p.promo);
@@ -1735,15 +1774,15 @@ export default function App() {
         // Step 1: Seed default products if database is empty on boot
         await db.seedProductsIfEmpty(initialProducts, initialSolarProducts, DEFAULT_CSV_DATA);
 
-        // Step 2: Fetch products and split into catalog states
+        // Step 2: Fetch products fresh from Supabase and split into catalog states
         const supabaseProducts = await db.fetchProducts();
         if (supabaseProducts && supabaseProducts.length > 0) {
-          const mapped = supabaseProducts.map((p: any) => ({
+          const mapped: Product[] = supabaseProducts.map((p: any) => ({
             id: String(p.id),
             displayOrder: String(p.row_number),
             brand: p.brand || "HITECH",
             pn: p.product_code || "",
-            cat: p.category || "laptops",
+            cat: (p.category || "laptops").trim().toLowerCase(),
             n: p.description_headline || "Imported Product",
             desc: p.extra_details || p.description_bullets || "",
             bullets: p.description_bullets || "",
@@ -1769,28 +1808,39 @@ export default function App() {
             newp: p.show_in_seasonal_promo || false
           }));
 
-          const laptopPrinters = mapped.filter((p: any) => ["laptops", "printers", "desktops"].includes(p.cat));
-          const solars = mapped.filter((p: any) => !["laptops", "printers", "desktops"].includes(p.cat));
-          
+          const laptopPrinters = mapped.filter((p) => ["laptops", "printers", "desktops"].includes((p.cat || "").trim().toLowerCase()));
+          const solars = mapped.filter((p) => !["laptops", "printers", "desktops"].includes((p.cat || "").trim().toLowerCase()));
+          const mappedSolars: SolarProduct[] = solars.map(s => ({
+            id: s.id,
+            cat: s.cat.charAt(0).toUpperCase() + s.cat.slice(1),
+            n: s.n,
+            brand: s.brand,
+            sp: s.sp,
+            price: s.price,
+            desc: s.desc,
+            displayOrder: s.displayOrder,
+            imgManual: s.imgManual,
+            imgFront: s.imgFront,
+            imgSide: s.imgSide,
+            imgBack: s.imgBack,
+            imgTop: s.imgTop,
+            imgVideo: s.imgVideo
+          }));
+
+          setAllDbProducts(mapped);
           setProducts(laptopPrinters);
-          if (solars.length > 0) {
-            setSolarProducts(solars.map(s => ({
-              id: s.id,
-              cat: s.cat.charAt(0).toUpperCase() + s.cat.slice(1),
-              n: s.n,
-              brand: s.brand,
-              sp: s.sp,
-              price: s.price,
-              desc: s.desc,
-              displayOrder: s.displayOrder,
-              imgManual: s.imgManual,
-              imgFront: s.imgFront,
-              imgSide: s.imgSide,
-              imgBack: s.imgBack,
-              imgTop: s.imgTop,
-              imgVideo: s.imgVideo
-            })));
+          if (mappedSolars.length > 0) {
+            setSolarProducts(mappedSolars);
           }
+
+          // Store offline fallback copies ONLY after a successful fresh Supabase load
+          try {
+            localStorage.setItem("ht_all_products_cache", JSON.stringify(mapped));
+            localStorage.setItem("ht_products_cache", JSON.stringify(laptopPrinters));
+            if (mappedSolars.length > 0) {
+              localStorage.setItem("ht_solar_cache", JSON.stringify(mappedSolars));
+            }
+          } catch (e) {}
         }
 
         // Step 3: Fetch Invoices (Orders)
@@ -1993,6 +2043,30 @@ export default function App() {
 
       } catch (err) {
         console.error("Error loading data from Supabase:", err);
+        // Offline fallback only when Supabase fetch fails
+        try {
+          const cachedAll = localStorage.getItem("ht_all_products_cache");
+          const cachedProducts = localStorage.getItem("ht_products_cache");
+          const cachedSolar = localStorage.getItem("ht_solar_cache");
+          if (cachedAll) {
+            const parsedAll = JSON.parse(cachedAll);
+            if (Array.isArray(parsedAll) && parsedAll.length > 0) {
+              setAllDbProducts(parsedAll);
+            }
+          }
+          if (cachedProducts) {
+            const parsedProducts = JSON.parse(cachedProducts);
+            if (Array.isArray(parsedProducts) && parsedProducts.length > 0) {
+              setProducts(parsedProducts);
+            }
+          }
+          if (cachedSolar) {
+            const parsedSolar = JSON.parse(cachedSolar);
+            if (Array.isArray(parsedSolar) && parsedSolar.length > 0) {
+              setSolarProducts(parsedSolar);
+            }
+          }
+        } catch (cacheErr) {}
       }
     };
 
@@ -2104,6 +2178,12 @@ export default function App() {
     // Build a unified map of all database-fetched products by displayOrder (string)
     const productsMap = new Map<string, Product>();
     
+    // 0. Add all Supabase products (covers every row_number & category)
+    allDbProducts.forEach((p, idx) => {
+       const numStr = p.displayOrder ? String(p.displayOrder) : String(idx + 1);
+       productsMap.set(numStr, p);
+    });
+
     // 1. Add laptops/printers/desktops
     products.forEach((p, idx) => {
        const numStr = p.displayOrder ? String(p.displayOrder) : String(idx + 1);
@@ -2188,6 +2268,14 @@ export default function App() {
         list = products;
         if (currentPreset === "DEFAULT") {
           list = DEFAULT_CSV_DATA.map((p, i) => getProductWithDbResolve(p, i));
+        } else if (currentPreset === "NEW ARRIVALS") {
+          const pool = allDbProducts.length > 0 ? allDbProducts : products;
+          list = pool
+            .filter(p => {
+              const rowNum = Number(p.displayOrder);
+              return !Number.isNaN(rowNum) && rowNum >= 1031 && rowNum <= 1047;
+            })
+            .sort((a, b) => Number(a.displayOrder || 0) - Number(b.displayOrder || 0));
         } else if (currentPreset === "PROMO HIGH") list = list.filter(p => p.promo);
         else if (currentPreset === "SEASONAL DEALS") list = list.filter(p => p.newp || p.cat === "laptops");
         else if (currentPreset === "LAST IMPORTED SHEET") list = list.filter(p => p.id && (p.id.startsWith("imp-") || p.id.startsWith("csv-")));
@@ -2209,7 +2297,7 @@ export default function App() {
     });
 
     return list;
-  }, [products, currentPreset, productOverrides, customPresets, currentRoom, displayFloorSelection]);
+  }, [allDbProducts, products, solarProducts, currentPreset, productOverrides, customPresets, currentRoom, displayFloorSelection]);
 
 
   const displayedSolarProducts = React.useMemo(() => {
@@ -3087,6 +3175,50 @@ Issue: ${escDesc}`;
       setBulkCompletedCount(0);
       setBulkStatusMsg("");
       setBulkTagSearchTerm("");
+      // Refresh all products from Supabase so tagging always searches the full live database
+      db.fetchProducts()
+        .then(supabaseProducts => {
+          if (supabaseProducts && supabaseProducts.length > 0) {
+            const mapped: Product[] = supabaseProducts.map((p: any) => ({
+              id: String(p.id),
+              displayOrder: String(p.row_number),
+              brand: p.brand || "HITECH",
+              pn: p.product_code || "",
+              cat: (p.category || "laptops").trim().toLowerCase(),
+              n: p.description_headline || "Imported Product",
+              desc: p.extra_details || p.description_bullets || "",
+              bullets: p.description_bullets || "",
+              sp: p.technical_specs || "",
+              price: p.price || "CALL",
+              assuranceLayer: p.assurance_layer ? "Yes" : "No",
+              assuranceText: p.assurance_text || "",
+              laggardLayer: p.laggard_layer ? "Yes" : "No",
+              laggardPromoText: p.laggard_promo_text || "",
+              imgManual: p.main_image_url || "",
+              imgFront: p.front_image_url || "",
+              imgSide: p.side_image_url || "",
+              imgBack: p.back_image_url || "",
+              imgTop: p.top_image_url || "",
+              imgVideo: p.video_url || "",
+              stock: p.stock_status || "In Stock",
+              staffNotes: p.staff_notes || "",
+              searchKeywords: p.search_keywords || "",
+              color: p.color_variant || "",
+              needsVerification: p.needs_verification ? "Yes" : "No",
+              floorDisplay: p.floor_display ? "Yes" : "No",
+              promo: p.show_in_sale_room || false,
+              newp: p.show_in_seasonal_promo || false
+            }));
+            setAllDbProducts(mapped);
+            const laptopPrinters = mapped.filter((p) => ["laptops", "printers", "desktops"].includes((p.cat || "").trim().toLowerCase()));
+            setProducts(laptopPrinters);
+            try {
+              localStorage.setItem("ht_all_products_cache", JSON.stringify(mapped));
+              localStorage.setItem("ht_products_cache", JSON.stringify(laptopPrinters));
+            } catch (err) {}
+          }
+        })
+        .catch(() => {});
     }
     e.target.value = '';
   };
@@ -3135,7 +3267,9 @@ Issue: ${escDesc}`;
       const updates = { [emptyDbSlot]: publicUrl };
       await db.updateProduct(product.id, updates);
       
+      setAllDbProducts(prev => prev.map(p => p.id === product.id ? { ...p, [emptyLocalSlot]: publicUrl } : p));
       setProducts(prev => prev.map(p => p.id === product.id ? { ...p, [emptyLocalSlot]: publicUrl } : p));
+      setSolarProducts(prev => prev.map(p => p.id === product.id ? { ...p, [emptyLocalSlot]: publicUrl } : p));
       setBulkCompletedCount(prev => prev + 1);
       
       if (currentBulkIndex < bulkPhotos.length - 1) {
@@ -3363,19 +3497,38 @@ Issue: ${escDesc}`;
       <div className="grid grid-cols-2 gap-2">
         {[
           { id: "DEFAULT", label: "DEFAULT", sub: "131-155", color: "text-blue-400", border: "border-blue-500/30" },
+          { id: "NEW ARRIVALS", label: "NEW ARRIVALS", sub: "1031-1047", color: "text-red-400", border: "border-red-500/30" },
           { id: "PROMO HIGH", label: "PROMO HIGH", sub: "DEALS", color: "text-orange-400", border: "border-orange-500/30" },
           { id: "SEASONAL DEALS", label: "SEASONAL", sub: "DEALS", color: "text-amber-400", border: "border-amber-500/30" },
           { id: "WORKBOOK DISPLAY", label: "WORKBOOK DISPLAY", sub: "(CSV Data)", color: "text-purple-400", border: "border-purple-500/30" },
           { id: "LAST IMPORTED SHEET", label: "LAST IMPORTED", sub: "SHEET", color: "text-emerald-400", border: "border-emerald-500/30" }
-        ].map(preset => (
+        ].map(preset => {
+          const customList = customPresets[preset.id];
+          const customSub = customList && customList.length > 0
+            ? (() => {
+                const nums = customList.map(Number).filter(n => !Number.isNaN(n)).sort((a, b) => a - b);
+                if (nums.length > 1 && nums[nums.length - 1] - nums[0] + 1 === nums.length) {
+                  return `${nums[0]}-${nums[nums.length - 1]}`;
+                }
+                return `${customList.length} Items`;
+              })()
+            : preset.sub;
+          return (
           <button
             key={preset.id}
             onClick={() => {
               setCurrentPreset(preset.id as any);
-              if (preset.id === "DEFAULT") {
+              if (customPresets[preset.id]) {
+                setDisplayFloorSelection(customPresets[preset.id]);
+                localStorage.setItem("ht_display_floor_config", JSON.stringify(customPresets[preset.id]));
+              } else if (preset.id === "DEFAULT") {
                 const defSelection = Array.from({ length: 25 }, (_, i) => String(131 + i));
                 setDisplayFloorSelection(defSelection);
                 localStorage.setItem("ht_display_floor_config", JSON.stringify(defSelection));
+              } else if (preset.id === "NEW ARRIVALS") {
+                const newArrSelection = Array.from({ length: 17 }, (_, i) => String(1031 + i));
+                setDisplayFloorSelection(newArrSelection);
+                localStorage.setItem("ht_display_floor_config", JSON.stringify(newArrSelection));
               } else if (preset.id === "LAST IMPORTED SHEET") {
                 const impSelection = Array.from({ length: 155 }, (_, i) => String(1 + i));
                 setDisplayFloorSelection(impSelection);
@@ -3386,7 +3539,7 @@ Issue: ${escDesc}`;
           >
             <span className={`text-[10px] font-black tracking-wider ${preset.color}`}>{preset.label}</span>
             <span className="text-[8px] text-[var(--mu)] font-mono mt-0.5">
-               {customPresets[preset.id] ? `${customPresets[preset.id].length} Items` : preset.sub}
+               {customSub}
             </span>
             {currentPreset === preset.id && (
               <div 
@@ -3400,7 +3553,8 @@ Issue: ${escDesc}`;
               </div>
             )}
           </button>
-        ))}
+          );
+        })}
       </div>
       
       {/* Preset Editor Modal */}
@@ -6836,15 +6990,104 @@ Issue: ${escDesc}`;
                     <div className="p-4 bg-[var(--dk2)] rounded-xl border border-[var(--border)]">
                       <h4 className="font-bold text-xs text-[var(--yl)] uppercase mb-2">Preset Adjuster</h4>
                       <div className="flex flex-col gap-2">
-                        {["DEFAULT", "PROMO HIGH", "SEASONAL DEALS", "WORKBOOK DISPLAY", "LAST IMPORTED SHEET"].map(preset => (
+                        {["DEFAULT", "NEW ARRIVALS", "PROMO HIGH", "SEASONAL DEALS", "WORKBOOK DISPLAY", "LAST IMPORTED SHEET"].map(preset => {
+                          const savedRange = customPresets[preset];
+                          let badgeText = "";
+                          if (savedRange && savedRange.length > 0) {
+                            const nums = savedRange.map(Number).filter(n => !Number.isNaN(n)).sort((a, b) => a - b);
+                            badgeText = nums.length > 1 && nums[nums.length - 1] - nums[0] + 1 === nums.length
+                              ? `${nums[0]}-${nums[nums.length - 1]}`
+                              : `${savedRange.length} items`;
+                          } else if (preset === "DEFAULT") {
+                            badgeText = "131-155";
+                          } else if (preset === "NEW ARRIVALS") {
+                            badgeText = "1031-1047";
+                          }
+                          return (
+                            <button
+                              key={preset}
+                              onClick={() => {
+                                setCurrentPreset(preset as any);
+                                setPresetAdjusterMsg("");
+                              }}
+                              className={`py-2 px-3 text-xs text-left rounded-lg font-mono border flex items-center justify-between ${currentPreset === preset ? "bg-[var(--yl)] text-white border-amber-500 font-bold" : "bg-slate-950 text-white border-slate-800"}`}
+                            >
+                              <span>{preset}</span>
+                              {badgeText && <span className="text-[10px] opacity-80">{badgeText}</span>}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div className="mt-3 pt-3 border-t border-slate-800 flex flex-col gap-2">
+                        <p className="text-[10px] uppercase font-bold text-[var(--mu)] tracking-wider">
+                          Row Range for {currentPreset}
+                        </p>
+                        <div className="grid grid-cols-2 gap-2">
+                          <label className="flex flex-col gap-1">
+                            <span className="text-[10px] text-[var(--mu)]">From</span>
+                            <input
+                              type="number"
+                              value={presetRangeFrom}
+                              onChange={(e) => setPresetRangeFrom(e.target.value)}
+                              placeholder="e.g. 1031"
+                              className="w-full bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-2 text-xs text-white font-mono outline-none focus:border-amber-500"
+                            />
+                          </label>
+                          <label className="flex flex-col gap-1">
+                            <span className="text-[10px] text-[var(--mu)]">To</span>
+                            <input
+                              type="number"
+                              value={presetRangeTo}
+                              onChange={(e) => setPresetRangeTo(e.target.value)}
+                              placeholder="e.g. 1047"
+                              className="w-full bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-2 text-xs text-white font-mono outline-none focus:border-amber-500"
+                            />
+                          </label>
+                        </div>
+                        <div className="flex gap-2 mt-1">
                           <button
-                            key={preset}
-                            onClick={() => { setCurrentPreset(preset as any); }}
-                            className={`py-2 px-3 text-xs text-left rounded-lg font-mono border ${currentPreset === preset ? "bg-[var(--yl)] text-white border-amber-500 font-bold" : "bg-slate-950 text-white border-slate-800"}`}
+                            onClick={() => {
+                              const fromNum = Number(presetRangeFrom);
+                              const toNum = Number(presetRangeTo);
+                              if (!presetRangeFrom.trim() || !presetRangeTo.trim() || Number.isNaN(fromNum) || Number.isNaN(toNum)) {
+                                setPresetAdjusterMsg("Enter valid From and To row numbers.");
+                                return;
+                              }
+                              if (fromNum > toNum) {
+                                setPresetAdjusterMsg("From must be less than or equal to To.");
+                                return;
+                              }
+                              const nextRange = Array.from({ length: toNum - fromNum + 1 }, (_, i) => String(fromNum + i));
+                              const updated = { ...customPresets, [currentPreset]: nextRange };
+                              setCustomPresets(updated);
+                              localStorage.setItem("ht_custom_presets", JSON.stringify(updated));
+                              setDisplayFloorSelection(nextRange);
+                              localStorage.setItem("ht_display_floor_config", JSON.stringify(nextRange));
+                              setPresetAdjusterMsg(`Saved ${currentPreset}: rows ${fromNum}-${toNum} (${nextRange.length} rows).`);
+                            }}
+                            className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white py-2 rounded-lg text-xs font-bold uppercase tracking-wider"
                           >
-                            {preset}
+                            Save
                           </button>
-                        ))}
+                          {customPresets[currentPreset] && (
+                            <button
+                              onClick={() => {
+                                const updated = { ...customPresets };
+                                delete updated[currentPreset];
+                                setCustomPresets(updated);
+                                localStorage.setItem("ht_custom_presets", JSON.stringify(updated));
+                                setPresetAdjusterMsg(`Reset ${currentPreset} to default.`);
+                              }}
+                              className="px-4 bg-slate-800 hover:bg-slate-700 text-slate-300 py-2 rounded-lg text-xs font-bold uppercase tracking-wider border border-slate-700"
+                            >
+                              Reset
+                            </button>
+                          )}
+                        </div>
+                        {presetAdjusterMsg && (
+                          <p className="text-[11px] font-mono text-emerald-400">{presetAdjusterMsg}</p>
+                        )}
                       </div>
                     </div>
 
@@ -8210,15 +8453,24 @@ Issue: ${escDesc}`;
                     type="text" 
                     value={bulkTagSearchTerm}
                     onChange={(e) => setBulkTagSearchTerm(e.target.value)}
-                    placeholder="Type name or P/N..."
+                    placeholder="Type name, brand, P/N or row..."
                     className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white outline-none text-sm focus:border-emerald-500 font-mono"
                   />
                 </div>
 
                 <div className="flex-1 overflow-y-auto max-h-48 flex flex-col gap-1 pr-1 custom-scrollbar">
-                  {products
-                    .filter(p => !bulkTagSearchTerm || p.n?.toLowerCase().includes(bulkTagSearchTerm.toLowerCase()) || p.pn?.toLowerCase().includes(bulkTagSearchTerm.toLowerCase()) || String(p.displayOrder).includes(bulkTagSearchTerm))
-                    .slice(0, 20)
+                  {(allDbProducts.length > 0 ? allDbProducts : products)
+                    .filter(p => {
+                      const q = bulkTagSearchTerm.trim().toLowerCase();
+                      if (!q) return true;
+                      return (
+                        (p.n || "").toLowerCase().includes(q) ||
+                        (p.brand || "").toLowerCase().includes(q) ||
+                        (p.pn || "").toLowerCase().includes(q) ||
+                        String(p.displayOrder || "").toLowerCase().includes(q)
+                      );
+                    })
+                    .slice(0, 50)
                     .map(p => (
                       <button
                         key={p.id}
@@ -8226,11 +8478,20 @@ Issue: ${escDesc}`;
                         disabled={isBulkUploading}
                         className="w-full text-left bg-slate-800 hover:bg-slate-700 p-2.5 rounded border border-slate-700 text-xs text-slate-200 transition-colors disabled:opacity-50 flex flex-col gap-1"
                       >
-                        <div className="flex justify-between items-center">
-                          <span className="font-bold text-emerald-400 font-mono truncate">{p.pn || "N/A"}</span>
-                          {p.displayOrder && <span className="text-[10px] text-slate-500 bg-slate-900 px-1.5 py-0.5 rounded font-mono border border-slate-700">No. {p.displayOrder}</span>}
+                        <div className="flex justify-between items-center gap-2">
+                          <span className="font-bold text-emerald-400 font-mono truncate">
+                            {p.price && p.price.trim().toUpperCase() !== "CALL" ? db.formatNaira(p.price) : "CALL"}
+                          </span>
+                          <span className="text-[10px] text-slate-400 bg-slate-900 px-1.5 py-0.5 rounded font-mono border border-slate-700 shrink-0">
+                            Row {p.displayOrder || "—"}
+                          </span>
                         </div>
-                        <span className="truncate">{p.n}</span>
+                        <span className="truncate font-semibold text-white">{p.n}</span>
+                        {(p.brand || p.pn) && (
+                          <span className="text-[10px] text-slate-400 font-mono truncate">
+                            {[p.brand, p.pn].filter(Boolean).join(" · ")}
+                          </span>
+                        )}
                       </button>
                   ))}
                 </div>
