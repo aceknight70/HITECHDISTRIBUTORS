@@ -1508,7 +1508,6 @@ export default function App() {
   const [presetAdjusterMsg, setPresetAdjusterMsg] = useState<string>("");
 
   const getDefaultRangeForPreset = (preset: string): { from: number; to: number } | null => {
-    if (preset === "DEFAULT") return { from: 131, to: 155 };
     if (preset === "NEW ARRIVALS") return { from: 1031, to: 1047 };
     return null;
   };
@@ -1538,7 +1537,10 @@ export default function App() {
     if (saved) {
       try { return JSON.parse(saved); } catch(e) {}
     }
-    return Array.from({ length: 25 }, (_, i) => String(131 + i));
+    return [
+      ...Array.from({ length: 17 }, (_, i) => String(1031 + i)),
+      ...Array.from({ length: 25 }, (_, i) => String(131 + i)),
+    ];
   });
   const [editingPreset, setEditingPreset] = useState<string | null>(null);
   const [editingNumbers, setEditingNumbers] = useState<string[]>([]);
@@ -1551,7 +1553,10 @@ export default function App() {
       } else {
         let defaultList: string[] = [];
         if (editingPreset === "DEFAULT") {
-          defaultList = DEFAULT_CSV_DATA.map(p => String(p.displayOrder));
+          defaultList = [
+            ...Array.from({ length: 17 }, (_, i) => String(1031 + i)),
+            ...DEFAULT_CSV_DATA.map(p => String(p.displayOrder)),
+          ];
         } else if (editingPreset === "NEW ARRIVALS") {
           defaultList = Array.from({ length: 17 }, (_, i) => String(1031 + i));
         } else {
@@ -2267,7 +2272,19 @@ export default function App() {
       } else {
         list = products;
         if (currentPreset === "DEFAULT") {
-          list = DEFAULT_CSV_DATA.map((p, i) => getProductWithDbResolve(p, i));
+          const pool = allDbProducts.length > 0 ? allDbProducts : products;
+          const newLaptops = pool
+            .filter(p => {
+              const rowNum = Number(p.displayOrder);
+              return !Number.isNaN(rowNum) && rowNum >= 1031 && rowNum <= 1047;
+            })
+            .sort((a, b) => Number(a.displayOrder || 0) - Number(b.displayOrder || 0));
+          const oldDefaults = DEFAULT_CSV_DATA.map((p, i) => getProductWithDbResolve(p, i));
+          const seenKeys = new Set(newLaptops.map(p => String(p.displayOrder || p.id)));
+          list = [
+            ...newLaptops,
+            ...oldDefaults.filter(p => !seenKeys.has(String(p.displayOrder || p.id))),
+          ];
         } else if (currentPreset === "NEW ARRIVALS") {
           const pool = allDbProducts.length > 0 ? allDbProducts : products;
           list = pool
@@ -2283,9 +2300,21 @@ export default function App() {
       }
     }
 
-    // Fail-safe: If the list is empty (e.g. newly loaded app or empty custom selection), load the default 25 products automatically
+    // Fail-safe: If the list is empty (e.g. newly loaded app or empty custom selection), load the default products automatically
     if (list.length === 0) {
-      list = DEFAULT_CSV_DATA.map((p, i) => getProductWithDbResolve(p, i));
+      const pool = allDbProducts.length > 0 ? allDbProducts : products;
+      const newLaptops = pool
+        .filter(p => {
+          const rowNum = Number(p.displayOrder);
+          return !Number.isNaN(rowNum) && rowNum >= 1031 && rowNum <= 1047;
+        })
+        .sort((a, b) => Number(a.displayOrder || 0) - Number(b.displayOrder || 0));
+      const oldDefaults = DEFAULT_CSV_DATA.map((p, i) => getProductWithDbResolve(p, i));
+      const seenKeys = new Set(newLaptops.map(p => String(p.displayOrder || p.id)));
+      list = [
+        ...newLaptops,
+        ...oldDefaults.filter(p => !seenKeys.has(String(p.displayOrder || p.id))),
+      ];
     }
 
     // Apply Firestore overrides
@@ -3496,7 +3525,7 @@ Issue: ${escDesc}`;
       </h4>
       <div className="grid grid-cols-2 gap-2">
         {[
-          { id: "DEFAULT", label: "DEFAULT", sub: "131-155", color: "text-blue-400", border: "border-blue-500/30" },
+          { id: "DEFAULT", label: "DEFAULT", sub: "1031-1047, 131-155", color: "text-blue-400", border: "border-blue-500/30" },
           { id: "NEW ARRIVALS", label: "NEW ARRIVALS", sub: "1031-1047", color: "text-red-400", border: "border-red-500/30" },
           { id: "PROMO HIGH", label: "PROMO HIGH", sub: "DEALS", color: "text-orange-400", border: "border-orange-500/30" },
           { id: "SEASONAL DEALS", label: "SEASONAL", sub: "DEALS", color: "text-amber-400", border: "border-amber-500/30" },
@@ -3522,7 +3551,10 @@ Issue: ${escDesc}`;
                 setDisplayFloorSelection(customPresets[preset.id]);
                 localStorage.setItem("ht_display_floor_config", JSON.stringify(customPresets[preset.id]));
               } else if (preset.id === "DEFAULT") {
-                const defSelection = Array.from({ length: 25 }, (_, i) => String(131 + i));
+                const defSelection = [
+                  ...Array.from({ length: 17 }, (_, i) => String(1031 + i)),
+                  ...Array.from({ length: 25 }, (_, i) => String(131 + i)),
+                ];
                 setDisplayFloorSelection(defSelection);
                 localStorage.setItem("ht_display_floor_config", JSON.stringify(defSelection));
               } else if (preset.id === "NEW ARRIVALS") {
@@ -7001,7 +7033,7 @@ Issue: ${escDesc}`;
                               ? `${nums[0]}-${nums[nums.length - 1]}`
                               : `${savedRange.length} items`;
                           } else if (preset === "DEFAULT") {
-                            badgeText = "131-155";
+                            badgeText = "1031-1047, 131-155";
                           } else if (preset === "NEW ARRIVALS") {
                             badgeText = "1031-1047";
                           }
