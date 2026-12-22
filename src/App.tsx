@@ -704,7 +704,7 @@ const ProductDetailOverlay = ({
                   e.stopPropagation();
                   handleClose();
                 }}
-                className="text-slate-300 hover:text-white p-1 cursor-pointer"
+                className="text-[#374151] hover:text-[#111111] p-1 cursor-pointer"
                 aria-label="Close"
               >
                 <X className="w-4 h-4" />
@@ -756,7 +756,7 @@ const ProductDetailOverlay = ({
                     ) : (
                       <Box className="w-10 h-10 text-slate-400" />
                     )}
-                    <span className="text-[9px] font-black tracking-wider uppercase text-slate-500 mt-1">
+                    <span className="text-[9px] font-black tracking-wider uppercase text-[#374151] mt-1">
                       {canManage ? `No ${activeView} Photo Uploaded` : "No Photo Available"}
                     </span>
                   </div>
@@ -834,7 +834,7 @@ const ProductDetailOverlay = ({
                         setSaveStatus(null);
                       }}
                       placeholder="Product Name"
-                      className="font-black text-base text-[var(--cr)] bg-transparent border-b border-transparent focus:border-slate-700 hover:border-slate-800 focus:outline-none w-full transition-colors pb-1" 
+                      className="font-black text-base text-[#111111] bg-transparent border-b border-transparent focus:border-slate-700 hover:border-slate-800 focus:outline-none w-full transition-colors pb-1" 
                     />
                     <input 
                       type="text"
@@ -845,11 +845,11 @@ const ProductDetailOverlay = ({
                         setSaveStatus(null);
                       }}
                       placeholder="Price"
-                      className="text-sm font-mono font-bold text-amber-300 flex-shrink-0 bg-transparent border-b border-transparent focus:border-slate-700 hover:border-slate-800 focus:outline-none w-28 text-right transition-colors pb-1"
+                      className="text-sm font-mono font-bold text-[#071B3A] flex-shrink-0 bg-transparent border-b border-transparent focus:border-slate-700 hover:border-slate-800 focus:outline-none w-28 text-right transition-colors pb-1"
                     />
                   </div>
                   <div className="flex items-center gap-1">
-                    <span className="text-[10px] text-slate-400 font-mono">CODE:</span>
+                    <span className="text-[10px] text-[#374151] font-mono">CODE:</span>
                     <input 
                       type="text"
                       value={(selectedProduct as any).pn || ""}
@@ -859,7 +859,7 @@ const ProductDetailOverlay = ({
                         setSaveStatus(null);
                       }}
                       placeholder="Product Code"
-                      className={`text-[10px] font-mono bg-transparent border-b border-transparent focus:border-slate-700 hover:border-slate-800 focus:outline-none w-full transition-colors ${isSolarItem ? 'text-[#dc3545]' : 'text-slate-400'}`}
+                      className={`text-[10px] font-mono bg-transparent border-b border-transparent focus:border-slate-700 hover:border-slate-800 focus:outline-none w-full transition-colors ${isSolarItem ? 'text-[#dc3545]' : 'text-[#374151]'}`}
                     />
                   </div>
                   <input 
@@ -871,9 +871,9 @@ const ProductDetailOverlay = ({
                       setSaveStatus(null);
                     }}
                     placeholder="Specs"
-                    className={`text-xs leading-relaxed font-mono bg-transparent border-b border-transparent focus:border-slate-700 hover:border-slate-800 focus:outline-none w-full transition-colors mt-1 pb-1 ${isSolarItem ? 'text-[#dc3545]' : 'text-[var(--mu)]'}`}
+                    className={`text-xs leading-relaxed font-mono bg-transparent border-b border-transparent focus:border-slate-700 hover:border-slate-800 focus:outline-none w-full transition-colors mt-1 pb-1 ${isSolarItem ? 'text-[#dc3545]' : 'text-[#111111]'}`}
                   />
-                  <div className="border-t border-slate-800/80 pt-3 mt-1">
+                  <div className="border-t border-slate-200 pt-3 mt-1">
                     <textarea 
                       value={selectedProduct.desc || ""}
                       onChange={(e) => {
@@ -882,40 +882,40 @@ const ProductDetailOverlay = ({
                         setSaveStatus(null);
                       }}
                       placeholder="Description..."
-                      className={`text-xs leading-relaxed bg-transparent border border-transparent focus:border-slate-700 hover:border-slate-800 focus:outline-none w-full resize-none min-h-[60px] transition-colors p-1 rounded ${isSolarItem ? 'text-[#dc3545]' : 'text-slate-300'}`}
+                      className={`text-xs leading-relaxed bg-transparent border border-transparent focus:border-slate-700 hover:border-slate-800 focus:outline-none w-full resize-none min-h-[60px] transition-colors p-1 rounded ${isSolarItem ? 'text-[#dc3545]' : 'text-[#111111]'}`}
                     />
                   </div>
                 </div>
               ) : (
                 <div className="flex flex-col gap-2">
                   <div className="flex justify-between items-start gap-3">
-                    <h3 className="font-black text-base text-white leading-snug">
+                    <h3 className="font-black text-base text-[#111111] leading-snug">
                       {selectedProduct.n}
                     </h3>
-                    <span className="text-base font-mono font-black text-amber-300 flex-shrink-0">
+                    <span className="text-base font-mono font-bold text-[#071B3A] flex-shrink-0">
                       {formattedDisplayPrice}
                     </span>
                   </div>
                   {(selectedProduct as any).pn && (
-                    <span className="text-[10px] font-mono text-slate-400">
+                    <span className="text-[10px] font-mono text-[#374151]">
                       CODE: {(selectedProduct as any).pn}
                     </span>
                   )}
                   {selectedProduct.sp && (
-                    <p className={`text-xs leading-relaxed font-mono ${isSolarItem ? 'text-red-300' : 'text-slate-300'}`}>
+                    <p className={`text-xs leading-relaxed font-mono ${isSolarItem ? 'text-[#dc3545]' : 'text-[#111111]'}`}>
                       {selectedProduct.sp}
                     </p>
                   )}
                   {selectedProduct.desc && (
-                    <p className={`text-xs leading-relaxed border-t border-slate-800/80 pt-2.5 ${isSolarItem ? 'text-red-200' : 'text-slate-200'}`}>
+                    <p className={`text-xs leading-relaxed border-t border-slate-200 pt-2.5 ${isSolarItem ? 'text-[#dc3545]' : 'text-[#111111]'}`}>
                       {selectedProduct.desc}
                     </p>
                   )}
                 </div>
               )}
 
-              <div className="border-t border-slate-800/80 pt-2">
-                <span className="text-[10px] text-slate-400 font-mono flex items-center gap-1">
+              <div className="border-t border-slate-200 pt-2">
+                <span className="text-[10px] text-[#374151] font-mono flex items-center gap-1">
                   📅 Viewed: {new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })} {new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true })}
                 </span>
               </div>
@@ -3908,7 +3908,7 @@ Issue: ${escDesc}`;
               <p className="text-[11px] text-slate-300 mb-3 leading-relaxed">
                 Have a merchant or field agent code? Enter it below to visit their personalized storefront.
               </p>
-              <div className="flex gap-2">
+              <div className="flex flex-col gap-2 w-full">
                 <input 
                   type="text" 
                   value={tenantEntryCode}
@@ -3917,7 +3917,7 @@ Issue: ${escDesc}`;
                     if (tenantCodeError) setTenantCodeError("");
                   }}
                   placeholder="e.g. WEALTHFISH01, SHAMASFINDINGS01, MARTINSQW13"
-                  className="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs font-mono text-white uppercase focus:border-emerald-500 focus:outline-none placeholder-slate-500 tracking-wider"
+                  className="w-full min-w-0 box-border bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs font-mono text-white uppercase focus:border-emerald-500 focus:outline-none placeholder-slate-500 tracking-wider"
                   onKeyDown={(e) => {
                     if (e.key === "Enter") {
                       const code = tenantEntryCode.trim();
@@ -3946,7 +3946,7 @@ Issue: ${escDesc}`;
                       setTenantCodeError(`Referral code "${code}" not found.`);
                     }
                   }}
-                  className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-4 py-2 rounded-lg text-xs uppercase tracking-wider transition-colors cursor-pointer shadow-md flex-shrink-0"
+                  className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-4 py-2 rounded-lg text-xs uppercase tracking-wider transition-colors cursor-pointer shadow-md"
                 >
                   Verify & Enter
                 </button>
