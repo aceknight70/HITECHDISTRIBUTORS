@@ -658,6 +658,67 @@ export async function fetchStorefrontPresets() {
   return data;
 }
 
+export async function fetchActiveStorePresets(): Promise<string | null> {
+  const { data, error } = await supabase
+    .from("hitech_store_settings")
+    .select("active_preset")
+    .eq("client_id", CLIENT_ID)
+    .maybeSingle();
+
+  if (error) {
+    console.error("Fetch active_preset error:", error);
+    throw error;
+  }
+
+  const val = (data as any)?.active_preset;
+  return typeof val === "string" ? val : null;
+}
+
+export async function saveActiveStorePresets(activePresetCsv: string): Promise<{ active_preset: string }> {
+  const cleanValue = activePresetCsv.trim();
+
+  // Check if the settings row already exists so we only ever write active_preset
+  const { data: existing, error: selectError } = await supabase
+    .from("hitech_store_settings")
+    .select("client_id")
+    .eq("client_id", CLIENT_ID)
+    .maybeSingle();
+
+  if (selectError) {
+    console.error("Check hitech_store_settings error:", selectError);
+    throw selectError;
+  }
+
+  if (existing) {
+    const { data: updated, error: updateError } = await supabase
+      .from("hitech_store_settings")
+      .update({ active_preset: cleanValue })
+      .eq("client_id", CLIENT_ID)
+      .select("active_preset")
+      .single();
+
+    if (updateError) {
+      console.error("Update active_preset error:", updateError);
+      throw updateError;
+    }
+
+    return { active_preset: String((updated as any)?.active_preset ?? cleanValue) };
+  }
+
+  const { data: inserted, error: insertError } = await supabase
+    .from("hitech_store_settings")
+    .insert([{ client_id: CLIENT_ID, active_preset: cleanValue }])
+    .select("active_preset")
+    .single();
+
+  if (insertError) {
+    console.error("Insert active_preset error:", insertError);
+    throw insertError;
+  }
+
+  return { active_preset: String((inserted as any)?.active_preset ?? cleanValue) };
+}
+
 export async function saveStorefrontPreset(presetId: string, url: string) {
   const { data, error } = await supabase
     .from("client_channels")

@@ -1482,6 +1482,42 @@ export default function App() {
   const [solarProducts, setSolarProducts] = useState<SolarProduct[]>(initialSolarProducts);
   const [allDbProducts, setAllDbProducts] = useState<Product[]>([]);
   type PresetType = "DEFAULT" | "NEW ARRIVALS" | "PROMO HIGH" | "SEASONAL DEALS" | "WORKBOOK DISPLAY" | "LAST IMPORTED SHEET";
+  const ALL_PRESETS: PresetType[] = [
+    "DEFAULT",
+    "NEW ARRIVALS",
+    "PROMO HIGH",
+    "SEASONAL DEALS",
+    "WORKBOOK DISPLAY",
+    "LAST IMPORTED SHEET",
+  ];
+  const DEFAULT_STORE_ACTIVE_PRESETS: PresetType[] = ["NEW ARRIVALS", "DEFAULT"];
+
+  const parseActivePresetsCsv = (raw: string | null | undefined): PresetType[] => {
+    if (!raw || !raw.trim()) return [...DEFAULT_STORE_ACTIVE_PRESETS];
+    const validSet = new Set<string>(ALL_PRESETS);
+    const seen = new Set<string>();
+    const parsed: PresetType[] = [];
+    raw
+      .split(",")
+      .map(s => s.trim().toUpperCase())
+      .forEach(token => {
+        if (validSet.has(token) && !seen.has(token)) {
+          seen.add(token);
+          parsed.push(token as PresetType);
+        }
+      });
+    return parsed.length > 0 ? parsed : [...DEFAULT_STORE_ACTIVE_PRESETS];
+  };
+
+  // Store-wide active preset order from Supabase (never stored in localStorage)
+  const [storeActivePresets, setStoreActivePresets] = useState<PresetType[]>([...DEFAULT_STORE_ACTIVE_PRESETS]);
+  const [draftStorePresets, setDraftStorePresets] = useState<PresetType[]>([...DEFAULT_STORE_ACTIVE_PRESETS]);
+  const [activePresetDbValue, setActivePresetDbValue] = useState<string>("");
+  const [isSavingStorePresets, setIsSavingStorePresets] = useState<boolean>(false);
+  const [storePresetSaveStatus, setStorePresetSaveStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  // Session-only single-preset selection when a customer taps an individual preset button
+  const [manualRoomPreset, setManualRoomPreset] = useState<Record<string, PresetType | null>>({});
+
   const [roomPresets, setRoomPresets] = useState<Record<string, PresetType>>(() => {
     try {
       const saved = localStorage.getItem("ht_room_presets");
@@ -1489,11 +1525,14 @@ export default function App() {
     } catch(e) {}
     return { showroom: "DEFAULT", display: "DEFAULT", livesheet: "DEFAULT", deals: "DEFAULT", gallery: "DEFAULT", manager: "DEFAULT", master: "DEFAULT" };
   });
-  const currentPreset = roomPresets[currentRoom] || "DEFAULT";
+  const currentPreset = manualRoomPreset[currentRoom] || (currentRoom === "staff" ? (roomPresets[currentRoom] || "DEFAULT") : "DEFAULT");
   const setCurrentPreset = async (preset: PresetType) => {
+    setManualRoomPreset(prev => ({ ...prev, [currentRoom]: preset }));
     const next = { ...roomPresets, [currentRoom]: preset };
     setRoomPresets(next);
-    localStorage.setItem("ht_room_presets", JSON.stringify(next));
+    if (currentRoom === "staff") {
+      localStorage.setItem("ht_room_presets", JSON.stringify(next));
+    }
   };
   
   const [customPresets, setCustomPresets] = useState<Record<string, string[]>>(() => {
@@ -1508,6 +1547,7 @@ export default function App() {
   const [presetAdjusterMsg, setPresetAdjusterMsg] = useState<string>("");
 
   const getDefaultRangeForPreset = (preset: string): { from: number; to: number } | null => {
+    if (preset === "DEFAULT") return { from: 131, to: 155 };
     if (preset === "NEW ARRIVALS") return { from: 1031, to: 1047 };
     return null;
   };
@@ -1553,10 +1593,7 @@ export default function App() {
       } else {
         let defaultList: string[] = [];
         if (editingPreset === "DEFAULT") {
-          defaultList = [
-            ...Array.from({ length: 17 }, (_, i) => String(1031 + i)),
-            ...DEFAULT_CSV_DATA.map(p => String(p.displayOrder)),
-          ];
+          defaultList = DEFAULT_CSV_DATA.map(p => String(p.displayOrder));
         } else if (editingPreset === "NEW ARRIVALS") {
           defaultList = Array.from({ length: 17 }, (_, i) => String(1031 + i));
         } else {
@@ -2046,6 +2083,17 @@ export default function App() {
           }
         } catch (e) {}
 
+        // Step 10: Fetch store-wide active_preset order from hitech_store_settings (never cached in localStorage)
+        try {
+          const rawActivePreset = await db.fetchActiveStorePresets();
+          setActivePresetDbValue(rawActivePreset || "");
+          const parsedOrder = parseActivePresetsCsv(rawActivePreset);
+          setStoreActivePresets(parsedOrder);
+          setDraftStorePresets(parsedOrder);
+        } catch (presetErr: any) {
+          console.error("Failed to load active_preset from hitech_store_settings:", presetErr);
+        }
+
       } catch (err) {
         console.error("Error loading data from Supabase:", err);
         // Offline fallback only when Supabase fetch fails
@@ -2239,6 +2287,56 @@ export default function App() {
       } as any;
     };
 
+    // Helper to resolve all products belonging to a single preset while keeping each preset's own row range intact
+    const resolveProductsForPreset = (preset: PresetType): Product[] => {
+      if (customPresets[preset]) {
+        const targetNumbers = customPresets[preset];
+        DEFAULT_CSV_DATA.forEach((p, i) => {
+          const numStr = String(p.displayOrder);
+          if (!productsMap.has(numStr)) {
+            productsMap.set(numStr, getProductWithDbResolve(p, i));
+          }
+        });
+        return targetNumbers.map(numStr => productsMap.get(numStr)).filter(Boolean) as Product[];
+      }
+      if (preset === "DEFAULT") {
+        // DEFAULT keeps its own exact row range: rows 131 to 155
+        return DEFAULT_CSV_DATA.map((p, i) => getProductWithDbResolve(p, i));
+      }
+      if (preset === "NEW ARRIVALS") {
+        // NEW ARRIVALS keeps its own exact row range: rows 1031 to 1047
+        const pool = allDbProducts.length > 0 ? allDbProducts : products;
+        return pool
+          .filter(p => {
+            const rowNum = Number(p.displayOrder);
+            return !Number.isNaN(rowNum) && rowNum >= 1031 && rowNum <= 1047;
+          })
+          .sort((a, b) => Number(a.displayOrder || 0) - Number(b.displayOrder || 0));
+      }
+      if (preset === "PROMO HIGH") return products.filter(p => p.promo);
+      if (preset === "SEASONAL DEALS") return products.filter(p => p.newp || p.cat === "laptops");
+      if (preset === "LAST IMPORTED SHEET") return products.filter(p => p.id && (p.id.startsWith("imp-") || p.id.startsWith("csv-")));
+      if (preset === "WORKBOOK DISPLAY") return products.filter(p => p.id && !(p.id.startsWith("imp-") || p.id.startsWith("csv-")));
+      return [];
+    };
+
+    const combinePresetLists = (order: PresetType[]): Product[] => {
+      const combined: Product[] = [];
+      const seenKeys = new Set<string>();
+      const effectiveOrder = order.length > 0 ? order : DEFAULT_STORE_ACTIVE_PRESETS;
+      effectiveOrder.forEach(presetName => {
+        const items = resolveProductsForPreset(presetName);
+        items.forEach(item => {
+          const dedupeKey = item.displayOrder ? `row-${item.displayOrder}` : `id-${item.id}`;
+          if (!seenKeys.has(dedupeKey)) {
+            seenKeys.add(dedupeKey);
+            combined.push(item);
+          }
+        });
+      });
+      return combined;
+    };
+
     // For Display Floor, we ignore `currentPreset` and use `displayFloorSelection`
     if (currentRoom === "display") {
       // populate fallbacks for productsMap if needed
@@ -2256,65 +2354,18 @@ export default function App() {
       
       // Apply sorting by displayOrder to maintain sequence
       list.sort((a, b) => Number(a.displayOrder || 0) - Number(b.displayOrder || 0));
+    } else if (manualRoomPreset[currentRoom]) {
+      // Visitor tapped one of the single-preset buttons on this screen
+      list = resolveProductsForPreset(manualRoomPreset[currentRoom]!);
     } else {
-      if (customPresets[currentPreset]) {
-        const targetNumbers = customPresets[currentPreset];
-        
-        // populate fallbacks for productsMap if needed
-        DEFAULT_CSV_DATA.forEach((p, i) => {
-           const numStr = String(p.displayOrder);
-           if (!productsMap.has(numStr)) {
-              productsMap.set(numStr, getProductWithDbResolve(p, i));
-           }
-        });
-        
-        list = targetNumbers.map(numStr => productsMap.get(numStr)).filter(Boolean) as Product[];
-      } else {
-        list = products;
-        if (currentPreset === "DEFAULT") {
-          const pool = allDbProducts.length > 0 ? allDbProducts : products;
-          const newLaptops = pool
-            .filter(p => {
-              const rowNum = Number(p.displayOrder);
-              return !Number.isNaN(rowNum) && rowNum >= 1031 && rowNum <= 1047;
-            })
-            .sort((a, b) => Number(a.displayOrder || 0) - Number(b.displayOrder || 0));
-          const oldDefaults = DEFAULT_CSV_DATA.map((p, i) => getProductWithDbResolve(p, i));
-          const seenKeys = new Set(newLaptops.map(p => String(p.displayOrder || p.id)));
-          list = [
-            ...newLaptops,
-            ...oldDefaults.filter(p => !seenKeys.has(String(p.displayOrder || p.id))),
-          ];
-        } else if (currentPreset === "NEW ARRIVALS") {
-          const pool = allDbProducts.length > 0 ? allDbProducts : products;
-          list = pool
-            .filter(p => {
-              const rowNum = Number(p.displayOrder);
-              return !Number.isNaN(rowNum) && rowNum >= 1031 && rowNum <= 1047;
-            })
-            .sort((a, b) => Number(a.displayOrder || 0) - Number(b.displayOrder || 0));
-        } else if (currentPreset === "PROMO HIGH") list = list.filter(p => p.promo);
-        else if (currentPreset === "SEASONAL DEALS") list = list.filter(p => p.newp || p.cat === "laptops");
-        else if (currentPreset === "LAST IMPORTED SHEET") list = list.filter(p => p.id && (p.id.startsWith("imp-") || p.id.startsWith("csv-")));
-        else if (currentPreset === "WORKBOOK DISPLAY") list = list.filter(p => p.id && !(p.id.startsWith("imp-") || p.id.startsWith("csv-")));
-      }
+      // Default store-opening view for every customer on every device:
+      // follow active_preset order from hitech_store_settings (built-in default: NEW ARRIVALS, DEFAULT)
+      list = combinePresetLists(storeActivePresets);
     }
 
-    // Fail-safe: If the list is empty (e.g. newly loaded app or empty custom selection), load the default products automatically
+    // Fail-safe: If the list is empty, fall back to built-in NEW ARRIVALS then DEFAULT
     if (list.length === 0) {
-      const pool = allDbProducts.length > 0 ? allDbProducts : products;
-      const newLaptops = pool
-        .filter(p => {
-          const rowNum = Number(p.displayOrder);
-          return !Number.isNaN(rowNum) && rowNum >= 1031 && rowNum <= 1047;
-        })
-        .sort((a, b) => Number(a.displayOrder || 0) - Number(b.displayOrder || 0));
-      const oldDefaults = DEFAULT_CSV_DATA.map((p, i) => getProductWithDbResolve(p, i));
-      const seenKeys = new Set(newLaptops.map(p => String(p.displayOrder || p.id)));
-      list = [
-        ...newLaptops,
-        ...oldDefaults.filter(p => !seenKeys.has(String(p.displayOrder || p.id))),
-      ];
+      list = combinePresetLists(DEFAULT_STORE_ACTIVE_PRESETS);
     }
 
     // Apply Firestore overrides
@@ -2326,7 +2377,7 @@ export default function App() {
     });
 
     return list;
-  }, [allDbProducts, products, solarProducts, currentPreset, productOverrides, customPresets, currentRoom, displayFloorSelection]);
+  }, [allDbProducts, products, solarProducts, productOverrides, customPresets, currentRoom, displayFloorSelection, manualRoomPreset, storeActivePresets]);
 
 
   const displayedSolarProducts = React.useMemo(() => {
@@ -3525,7 +3576,7 @@ Issue: ${escDesc}`;
       </h4>
       <div className="grid grid-cols-2 gap-2">
         {[
-          { id: "DEFAULT", label: "DEFAULT", sub: "1031-1047, 131-155", color: "text-blue-400", border: "border-blue-500/30" },
+          { id: "DEFAULT", label: "DEFAULT", sub: "131-155", color: "text-blue-400", border: "border-blue-500/30" },
           { id: "NEW ARRIVALS", label: "NEW ARRIVALS", sub: "1031-1047", color: "text-red-400", border: "border-red-500/30" },
           { id: "PROMO HIGH", label: "PROMO HIGH", sub: "DEALS", color: "text-orange-400", border: "border-orange-500/30" },
           { id: "SEASONAL DEALS", label: "SEASONAL", sub: "DEALS", color: "text-amber-400", border: "border-amber-500/30" },
@@ -3542,6 +3593,7 @@ Issue: ${escDesc}`;
                 return `${customList.length} Items`;
               })()
             : preset.sub;
+          const isSingleSelected = manualRoomPreset[currentRoom] === preset.id;
           return (
           <button
             key={preset.id}
@@ -3551,10 +3603,7 @@ Issue: ${escDesc}`;
                 setDisplayFloorSelection(customPresets[preset.id]);
                 localStorage.setItem("ht_display_floor_config", JSON.stringify(customPresets[preset.id]));
               } else if (preset.id === "DEFAULT") {
-                const defSelection = [
-                  ...Array.from({ length: 17 }, (_, i) => String(1031 + i)),
-                  ...Array.from({ length: 25 }, (_, i) => String(131 + i)),
-                ];
+                const defSelection = Array.from({ length: 25 }, (_, i) => String(131 + i));
                 setDisplayFloorSelection(defSelection);
                 localStorage.setItem("ht_display_floor_config", JSON.stringify(defSelection));
               } else if (preset.id === "NEW ARRIVALS") {
@@ -3567,13 +3616,13 @@ Issue: ${escDesc}`;
                 localStorage.setItem("ht_display_floor_config", JSON.stringify(impSelection));
               }
             }}
-            className={`p-2 rounded-lg border flex flex-col items-center justify-center text-center relative ${currentPreset === preset.id ? "bg-slate-800 shadow-inner " + preset.border : "bg-slate-950 border-slate-800"}`}
+            className={`p-2 rounded-lg border flex flex-col items-center justify-center text-center relative ${isSingleSelected ? "bg-slate-800 shadow-inner " + preset.border : "bg-slate-950 border-slate-800"}`}
           >
             <span className={`text-[10px] font-black tracking-wider ${preset.color}`}>{preset.label}</span>
             <span className="text-[8px] text-[var(--mu)] font-mono mt-0.5">
                {customSub}
             </span>
-            {currentPreset === preset.id && (
+            {isSingleSelected && (
               <div 
                 className="absolute top-1 right-1 p-1 bg-slate-700/50 rounded hover:bg-slate-600 transition-colors"
                 onClick={(e) => {
@@ -7023,8 +7072,177 @@ Issue: ${escDesc}`;
                     {/* Dynamic Preset Switch */}
                     <div className="p-4 bg-[var(--dk2)] rounded-xl border border-[var(--border)]">
                       <h4 className="font-bold text-xs text-[var(--yl)] uppercase mb-2">Preset Adjuster</h4>
+
+                      {/* Staff-only store-wide preset ordering saved to Supabase hitech_store_settings.active_preset */}
+                      <div className="mb-4 pb-4 border-b border-slate-800 flex flex-col gap-2">
+                        <p className="text-[11px] uppercase font-black text-[var(--yl)] tracking-wider">
+                          WHAT CUSTOMERS SEE FIRST
+                        </p>
+                        <p className="text-[10px] text-[var(--mu)] leading-relaxed">
+                          Tick one or more presets and set their order using the up/down arrows. Saved to the database for every customer and device.
+                        </p>
+                        <div className="flex flex-col gap-1.5 mt-1">
+                          {[
+                            ...draftStorePresets,
+                            ...ALL_PRESETS.filter(p => !draftStorePresets.includes(p)),
+                          ].map(preset => {
+                            const orderIdx = draftStorePresets.indexOf(preset);
+                            const isChecked = orderIdx !== -1;
+                            const hint =
+                              preset === "DEFAULT"
+                                ? "131-155"
+                                : preset === "NEW ARRIVALS"
+                                ? "1031-1047"
+                                : "";
+                            return (
+                              <div
+                                key={`store-order-${preset}`}
+                                className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg border ${
+                                  isChecked
+                                    ? "bg-slate-900 border-emerald-600/60 text-white"
+                                    : "bg-slate-950 border-slate-800 text-slate-300"
+                                }`}
+                              >
+                                <label className="flex items-center gap-2 flex-1 min-w-0 cursor-pointer">
+                                  <input
+                                    type="checkbox"
+                                    checked={isChecked}
+                                    onChange={() => {
+                                      setStorePresetSaveStatus(null);
+                                      setDraftStorePresets(prev =>
+                                        prev.includes(preset)
+                                          ? prev.filter(p => p !== preset)
+                                          : [...prev, preset]
+                                      );
+                                    }}
+                                    className="w-4 h-4 accent-emerald-500 shrink-0 cursor-pointer"
+                                  />
+                                  {isChecked && (
+                                    <span className="w-5 h-5 rounded bg-emerald-600 text-white text-[10px] font-bold font-mono flex items-center justify-center shrink-0">
+                                      {orderIdx + 1}
+                                    </span>
+                                  )}
+                                  <span className="text-xs font-mono font-bold truncate">{preset}</span>
+                                  {hint && (
+                                    <span className="text-[10px] text-slate-400 font-mono shrink-0">
+                                      ({hint})
+                                    </span>
+                                  )}
+                                </label>
+
+                                {isChecked && (
+                                  <div className="flex items-center gap-1 shrink-0">
+                                    <button
+                                      type="button"
+                                      disabled={orderIdx === 0}
+                                      onClick={() => {
+                                        setStorePresetSaveStatus(null);
+                                        setDraftStorePresets(prev => {
+                                          if (orderIdx <= 0) return prev;
+                                          const next = [...prev];
+                                          [next[orderIdx - 1], next[orderIdx]] = [next[orderIdx], next[orderIdx - 1]];
+                                          return next;
+                                        });
+                                      }}
+                                      aria-label={`Move ${preset} up`}
+                                      className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-white text-[10px] font-bold border border-slate-700 cursor-pointer"
+                                    >
+                                      ↑
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={orderIdx === draftStorePresets.length - 1}
+                                      onClick={() => {
+                                        setStorePresetSaveStatus(null);
+                                        setDraftStorePresets(prev => {
+                                          if (orderIdx < 0 || orderIdx >= prev.length - 1) return prev;
+                                          const next = [...prev];
+                                          [next[orderIdx], next[orderIdx + 1]] = [next[orderIdx + 1], next[orderIdx]];
+                                          return next;
+                                        });
+                                      }}
+                                      aria-label={`Move ${preset} down`}
+                                      className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-white text-[10px] font-bold border border-slate-700 cursor-pointer"
+                                    >
+                                      ↓
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+
+                        <p className="text-[10px] font-mono text-[var(--mu)] mt-1">
+                          Order to save: <span className="font-bold text-[var(--yl)]">{draftStorePresets.length > 0 ? draftStorePresets.join(",") : "None selected"}</span>
+                        </p>
+                        {activePresetDbValue && (
+                          <p className="text-[10px] font-mono text-[var(--mu)]">
+                            Currently saved in database: <span className="font-bold">{activePresetDbValue}</span>
+                          </p>
+                        )}
+
+                        <button
+                          type="button"
+                          disabled={isSavingStorePresets || draftStorePresets.length === 0}
+                          onClick={async () => {
+                            if (draftStorePresets.length === 0) {
+                              setStorePresetSaveStatus({ ok: false, text: "Tick at least one preset before saving." });
+                              return;
+                            }
+                            const valueToSave = draftStorePresets.join(",");
+                            setIsSavingStorePresets(true);
+                            setStorePresetSaveStatus(null);
+                            try {
+                              const saved = await db.saveActiveStorePresets(valueToSave);
+                              const parsed = parseActivePresetsCsv(saved.active_preset);
+                              setActivePresetDbValue(saved.active_preset);
+                              setStoreActivePresets(parsed);
+                              setDraftStorePresets(parsed);
+                              // Clear any session-only showroom override so the saved order shows immediately
+                              setManualRoomPreset(prev => {
+                                const next = { ...prev };
+                                delete next.showroom;
+                                return next;
+                              });
+                              setStorePresetSaveStatus({ ok: true, text: "Saved for all customers." });
+                            } catch (err: any) {
+                              const rawMsg = err?.message || err?.details || String(err || "Unknown error");
+                              const code = err?.code || "";
+                              const isRls =
+                                code === "42501" ||
+                                code === "PGRST116" ||
+                                /row-level security|rls|permission denied|policy|not allowed/i.test(rawMsg);
+                              const details = err?.details ? ` (${err.details})` : "";
+                              const hint = err?.hint ? ` Hint: ${err.hint}` : "";
+                              setStorePresetSaveStatus({
+                                ok: false,
+                                text: isRls
+                                  ? `Permission (RLS) error saving to hitech_store_settings: ${rawMsg}${code ? ` [code: ${code}]` : ""}${details}${hint}`
+                                  : `Could not save to hitech_store_settings: ${rawMsg}${code ? ` [code: ${code}]` : ""}${details}${hint}`,
+                              });
+                            } finally {
+                              setIsSavingStorePresets(false);
+                            }
+                          }}
+                          className="w-full mt-1 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white py-2.5 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer"
+                        >
+                          {isSavingStorePresets ? "Saving..." : "SAVE FOR ALL CUSTOMERS"}
+                        </button>
+
+                        {storePresetSaveStatus && (
+                          <p
+                            className={`text-[11px] font-mono break-words ${
+                              storePresetSaveStatus.ok ? "text-emerald-600 font-bold" : "text-red-600 font-bold"
+                            }`}
+                          >
+                            {storePresetSaveStatus.text}
+                          </p>
+                        )}
+                      </div>
+
                       <div className="flex flex-col gap-2">
-                        {["DEFAULT", "NEW ARRIVALS", "PROMO HIGH", "SEASONAL DEALS", "WORKBOOK DISPLAY", "LAST IMPORTED SHEET"].map(preset => {
+                        {ALL_PRESETS.map(preset => {
                           const savedRange = customPresets[preset];
                           let badgeText = "";
                           if (savedRange && savedRange.length > 0) {
@@ -7033,7 +7251,7 @@ Issue: ${escDesc}`;
                               ? `${nums[0]}-${nums[nums.length - 1]}`
                               : `${savedRange.length} items`;
                           } else if (preset === "DEFAULT") {
-                            badgeText = "1031-1047, 131-155";
+                            badgeText = "131-155";
                           } else if (preset === "NEW ARRIVALS") {
                             badgeText = "1031-1047";
                           }
