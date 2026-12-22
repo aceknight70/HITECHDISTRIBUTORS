@@ -428,7 +428,7 @@ export default function MasterSection({ session, onSessionChange, onManageTenant
                 <div className="flex flex-col gap-1">
                   <label className="text-[9px] text-slate-200 uppercase tracking-widest">Master Notes</label>
                   <textarea 
-                    value={engine.notes}
+                    value={engine.notes ?? ""}
                     onBlur={(e) => updateEngine(engine.id, { notes: e.target.value })}
                     onChange={(e) => setEngines(engines.map(x => x.id === engine.id ? { ...x, notes: e.target.value } : x))}
                     className="w-full bg-slate-950 border border-slate-800 rounded p-2 text-xs text-slate-300 min-h-[60px] outline-none focus:border-purple-500 placeholder-slate-700"
@@ -462,7 +462,7 @@ export default function MasterSection({ session, onSessionChange, onManageTenant
                     <input 
                       type="text" 
                       placeholder="Month (e.g. July 2026)" 
-                      value={entry.month}
+                      value={entry.month ?? ""}
                       onBlur={(e) => updateTimeline(entry.id, { month: e.target.value })}
                       onChange={(e) => setTimeline(timeline.map(x => x.id === entry.id ? { ...x, month: e.target.value } : x))}
                       className="flex-1 bg-transparent border-b border-slate-700 text-sm font-black text-purple-400 uppercase tracking-wider outline-none focus:border-purple-400 pb-1"
@@ -483,7 +483,7 @@ export default function MasterSection({ session, onSessionChange, onManageTenant
                   <input 
                     type="text" 
                     placeholder="Phase Label (e.g. Build & Launch)" 
-                    value={entry.phase_label}
+                    value={entry.phase_label ?? ""}
                     onBlur={(e) => updateTimeline(entry.id, { phase_label: e.target.value })}
                     onChange={(e) => setTimeline(timeline.map(x => x.id === entry.id ? { ...x, phase_label: e.target.value } : x))}
                     className="w-full bg-slate-950 border border-slate-800 rounded p-2 text-xs font-bold text-slate-200 outline-none focus:border-purple-500 uppercase tracking-wider"
@@ -492,7 +492,7 @@ export default function MasterSection({ session, onSessionChange, onManageTenant
                   <div className="flex flex-col gap-1">
                     <label className="text-[9px] text-slate-200 uppercase tracking-widest">What Was Done</label>
                     <textarea 
-                      value={entry.what_was_done}
+                      value={entry.what_was_done ?? ""}
                       onBlur={(e) => updateTimeline(entry.id, { what_was_done: e.target.value })}
                       onChange={(e) => setTimeline(timeline.map(x => x.id === entry.id ? { ...x, what_was_done: e.target.value } : x))}
                       className="w-full bg-slate-950 border border-slate-800 rounded p-2 text-xs text-slate-300 min-h-[60px] outline-none focus:border-purple-500"
@@ -502,7 +502,7 @@ export default function MasterSection({ session, onSessionChange, onManageTenant
                   <div className="flex flex-col gap-1">
                     <label className="text-[9px] text-slate-200 uppercase tracking-widest">What Was Achieved</label>
                     <textarea 
-                      value={entry.what_was_achieved}
+                      value={entry.what_was_achieved ?? ""}
                       onBlur={(e) => updateTimeline(entry.id, { what_was_achieved: e.target.value })}
                       onChange={(e) => setTimeline(timeline.map(x => x.id === entry.id ? { ...x, what_was_achieved: e.target.value } : x))}
                       className="w-full bg-slate-950 border border-slate-800 rounded p-2 text-xs text-emerald-400 min-h-[60px] outline-none focus:border-purple-500"
@@ -544,7 +544,7 @@ export default function MasterSection({ session, onSessionChange, onManageTenant
                 <input 
                   type="text" 
                   placeholder="Engine / Phase" 
-                  value={target.engine_name}
+                  value={target.engine_name ?? ""}
                   onBlur={(e) => updateTarget(target.id, { engine_name: e.target.value })}
                   onChange={(e) => setTargets(targets.map(x => x.id === target.id ? { ...x, engine_name: e.target.value } : x))}
                   className="w-11/12 bg-transparent border-b border-slate-700 text-sm font-black text-white uppercase tracking-wider outline-none focus:border-purple-400 pb-1"
@@ -553,7 +553,7 @@ export default function MasterSection({ session, onSessionChange, onManageTenant
                 <div className="flex justify-between items-center mt-2">
                   <label className="text-[9px] text-slate-200 uppercase tracking-widest">Status</label>
                   <select 
-                    value={target.status}
+                    value={target.status ?? "Not Met"}
                     onChange={(e) => updateTarget(target.id, { status: e.target.value })}
                     className={"text-[9px] font-bold uppercase tracking-wider px-2 py-1 rounded outline-none border " + getStatusColor(target.status)}
                   >
@@ -566,7 +566,7 @@ export default function MasterSection({ session, onSessionChange, onManageTenant
                 <div className="flex flex-col gap-1">
                   <label className="text-[9px] text-slate-200 uppercase tracking-widest">Target Goal</label>
                   <textarea 
-                    value={target.target_description}
+                    value={target.target_description ?? ""}
                     onBlur={(e) => updateTarget(target.id, { target_description: e.target.value })}
                     onChange={(e) => setTargets(targets.map(x => x.id === target.id ? { ...x, target_description: e.target.value } : x))}
                     className="w-full bg-slate-950 border border-slate-800 rounded p-2 text-xs text-white min-h-[60px] outline-none focus:border-purple-500"
@@ -576,7 +576,7 @@ export default function MasterSection({ session, onSessionChange, onManageTenant
                 <div className="flex flex-col gap-1">
                   <label className="text-[9px] text-slate-200 uppercase tracking-widest">Progress Notes</label>
                   <textarea 
-                    value={target.progress_notes}
+                    value={target.progress_notes ?? ""}
                     onBlur={(e) => updateTarget(target.id, { progress_notes: e.target.value })}
                     onChange={(e) => setTargets(targets.map(x => x.id === target.id ? { ...x, progress_notes: e.target.value } : x))}
                     className="w-full bg-slate-950 border border-slate-800 rounded p-2 text-xs text-slate-300 min-h-[60px] outline-none focus:border-purple-500"
@@ -618,7 +618,7 @@ export default function MasterSection({ session, onSessionChange, onManageTenant
                   <input 
                     type="text" 
                     placeholder="Name" 
-                    value={staff.staff_name}
+                    value={staff.staff_name ?? ""}
                     onBlur={(e) => updateStaff(staff.id, { staff_name: e.target.value })}
                     onChange={(e) => setStaffList(staffList.map(x => x.id === staff.id ? { ...x, staff_name: e.target.value } : x))}
                     className="flex-1 bg-transparent border-b border-slate-700 text-sm font-black text-white outline-none focus:border-purple-400 pb-1"
@@ -626,7 +626,7 @@ export default function MasterSection({ session, onSessionChange, onManageTenant
                   <input 
                     type="text" 
                     placeholder="Role" 
-                    value={staff.role}
+                    value={staff.role ?? ""}
                     onBlur={(e) => updateStaff(staff.id, { role: e.target.value })}
                     onChange={(e) => setStaffList(staffList.map(x => x.id === staff.id ? { ...x, role: e.target.value } : x))}
                     className="flex-1 bg-transparent border-b border-slate-700 text-xs text-blue-400 font-mono outline-none focus:border-purple-400 pb-1"
@@ -636,7 +636,7 @@ export default function MasterSection({ session, onSessionChange, onManageTenant
                 <div className="flex justify-between items-center mt-2">
                   <label className="text-[9px] text-slate-200 uppercase tracking-widest">Interest / Engagement</label>
                   <select 
-                    value={staff.interest_level}
+                    value={staff.interest_level ?? "Not Participating"}
                     onChange={(e) => updateStaff(staff.id, { interest_level: e.target.value })}
                     className={"text-[9px] font-bold uppercase tracking-wider px-2 py-1 rounded outline-none border " + getStatusColor(staff.interest_level)}
                   >
@@ -649,7 +649,7 @@ export default function MasterSection({ session, onSessionChange, onManageTenant
                 <div className="flex flex-col gap-1">
                   <label className="text-[9px] text-slate-200 uppercase tracking-widest">Activity Log / Notes</label>
                   <textarea 
-                    value={staff.notes}
+                    value={staff.notes ?? ""}
                     onBlur={(e) => updateStaff(staff.id, { notes: e.target.value })}
                     onChange={(e) => setStaffList(staffList.map(x => x.id === staff.id ? { ...x, notes: e.target.value } : x))}
                     className="w-full bg-slate-950 border border-slate-800 rounded p-2 text-xs text-white font-mono min-h-[60px] outline-none focus:border-purple-500"
@@ -867,7 +867,7 @@ export default function MasterSection({ session, onSessionChange, onManageTenant
                       <label className="text-[9px] font-bold uppercase text-slate-400 block mb-0.5">Bio / Storefront Description</label>
                       <textarea
                         rows={2}
-                        value={tenantFormData.description}
+                        value={tenantFormData.description ?? ""}
                         onChange={e => setTenantFormData({ ...tenantFormData, description: e.target.value })}
                         placeholder="Detailed background and summary of products offered..."
                         className="w-full bg-slate-900 border border-slate-700 p-2 rounded text-xs text-white outline-none focus:border-purple-400"

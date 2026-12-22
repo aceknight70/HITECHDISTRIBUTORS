@@ -3688,13 +3688,15 @@ Issue: ${escDesc}`;
         <div className="flex flex-col justify-between flex-grow p-6 bg-[var(--dk)] touch-auto">
           
           <div className="pt-8">
-            <div className="flex justify-between items-center border-b-4 border-[#1a2a4a] pb-4 mb-6">
-              <div className="flex flex-col text-left">
-                <span className="text-[10px] font-bold tracking-[.4em] uppercase mb-1.5 opacity-60 font-sans">COMPUTER & SOLAR ELECTRONICS HUB</span>
+            <div className="flex justify-between items-center gap-3 border-b-4 border-[#1a2a4a] pb-4 mb-6">
+              <div className="flex flex-col items-start text-left min-w-0">
+                <span className="text-[9px] sm:text-[10px] font-bold tracking-[0.2em] sm:tracking-[0.35em] uppercase mb-1.5 opacity-60 font-sans leading-tight">
+                  COMPUTER & SOLAR ELECTRONICS HUB
+                </span>
                 <HitechLogo size="lg" />
               </div>
-              <div className="flex flex-col text-right">
-                <span className="text-xs font-serif italic text-black">v.2.40 Beta</span>
+              <div className="flex flex-col text-right shrink-0">
+                <span className="text-[11px] sm:text-xs font-serif italic text-black whitespace-nowrap">v.2.40 Beta</span>
               </div>
             </div>
 
