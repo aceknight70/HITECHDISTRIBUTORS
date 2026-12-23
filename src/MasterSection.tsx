@@ -1,19 +1,21 @@
 import React, { useState, useEffect } from "react";
-import { Clock, Users, Target, Shield, X, Settings, RefreshCw, Database, Store, DollarSign, Bell, CheckCircle, Plus, Trash2, Edit2, Key, LogOut, Building2, CreditCard } from "lucide-react";
+import { Clock, Users, Target, Shield, X, Settings, RefreshCw, Database, Store, DollarSign, Bell, CheckCircle, Plus, Trash2, Edit2, Key, LogOut, Building2, CreditCard, Camera } from "lucide-react";
 import * as db from "./lib/supabase";
 import ChangeMyPinModal from "./components/ChangeMyPinModal";
 import AdminReAuthDialog from "./components/AdminReAuthDialog";
 import LockoutCountdownBanner, { useLockoutRemainingSeconds } from "./components/LockoutCountdownBanner";
 import { MasterCoopApplicationsSection, MasterPaySettingsSection } from "./components/MasterCoopPortal";
 import StorefrontEnquirySettingsCard from "./components/StorefrontEnquirySettingsCard";
+import TenantPhotoManagerModal from "./components/TenantPhotoManagerModal";
 
 interface MasterSectionProps {
   session?: db.HiTechSession | null;
   onSessionChange?: (session: db.HiTechSession | null) => void;
   onManageTenant?: (tenant: db.HubTenant, initialTab?: "gallery" | "products") => void;
+  onTenantUpdated?: (tenant: db.HubTenant) => void;
 }
 
-export default function MasterSection({ session, onSessionChange, onManageTenant }: MasterSectionProps = {}) {
+export default function MasterSection({ session, onSessionChange, onManageTenant, onTenantUpdated }: MasterSectionProps = {}) {
   const [localSession, setLocalSession] = useState<db.HiTechSession | null>(() => session ?? db.getHiTechSession());
   const activeSession = session !== undefined ? session : localSession;
   const isLoggedIn = Boolean(activeSession && (activeSession.role || "").toLowerCase() === "master");
@@ -42,6 +44,7 @@ export default function MasterSection({ session, onSessionChange, onManageTenant
   const [tenantConfirmPin, setTenantConfirmPin] = useState("");
   const [tenantPinError, setTenantPinError] = useState("");
   const [pendingTenantPinSet, setPendingTenantPinSet] = useState<{ referralCode: string; tenantName: string; newPin: string } | null>(null);
+  const [photoManagerTenant, setPhotoManagerTenant] = useState<db.HubTenant | null>(null);
 
   const [activeTab, setActiveTab] = useState<"engines" | "timeline" | "targets" | "staff" | "tenants" | "coop-apps" | "pay-settings">("engines");
 
@@ -754,7 +757,7 @@ export default function MasterSection({ session, onSessionChange, onManageTenant
               <div className="flex justify-between items-center border-b border-slate-800 pb-2">
                 <div>
                   <h5 className="text-xs font-bold text-white uppercase flex items-center gap-1.5">
-                    <Users className="w-3.5 h-3.5 text-purple-400" /> Tenant Roster & Code Assignment
+                    <Users className="w-3.5 h-3.5 text-purple-400" /> Tenant Roster & Code Assignment ({hubTenants.length})
                   </h5>
                   <p className="text-[10px] text-slate-400">Master is primary code assigner with full Add, Edit, and Removal controls</p>
                 </div>
@@ -1014,33 +1017,45 @@ export default function MasterSection({ session, onSessionChange, onManageTenant
                 </div>
               )}
 
-              <div className="flex flex-col gap-2.5 max-h-[350px] overflow-y-auto pr-1">
+              <div className="flex flex-col gap-2.5 max-h-[600px] overflow-y-auto pr-1">
                 {hubTenants.length > 0 ? (
                   hubTenants.map(tenant => {
                     const trialBadge = db.getTenantTrialSummary(tenant);
+                    const realMainLogo = (Array.isArray(tenant.photos) ? tenant.photos : []).find(
+                      (url: any) => typeof url === "string" && url.trim() !== "" && !db.DEFAULT_30_SLOT_MOCKUPS.includes(url.trim())
+                    );
                     return (
                     <div key={tenant.id} className="p-3 bg-slate-950 border border-slate-800 rounded-xl flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-bold text-white text-xs uppercase">{tenant.tenant_name}</span>
-                          <span className={`w-2 h-2 rounded-full ${tenant.status === 'active' || tenant.status === 'trial' ? 'bg-emerald-500' : 'bg-red-500'}`} />
-                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-900 text-white border border-slate-700 uppercase font-mono">
-                            {tenant.category}
-                          </span>
-                          {trialBadge && (
-                            <span className="text-[8px] bg-amber-950/90 text-amber-300 px-1.5 py-0.5 rounded border border-amber-700/70 font-mono">
-                              {trialBadge}
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        {realMainLogo && (
+                          <img
+                            src={realMainLogo}
+                            alt={tenant.tenant_name}
+                            className="w-9 h-9 rounded-full object-cover bg-slate-900 border border-slate-700 shrink-0"
+                          />
+                        )}
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-bold text-white text-xs uppercase">{tenant.tenant_name}</span>
+                            <span className={`w-2 h-2 rounded-full ${tenant.status === 'active' || tenant.status === 'trial' ? 'bg-emerald-500' : 'bg-red-500'}`} />
+                            <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-900 text-white border border-slate-700 uppercase font-mono">
+                              {tenant.category}
                             </span>
-                          )}
-                          {tenant.pixel_id && (
-                            <span className="text-[8px] bg-blue-950 text-blue-400 px-1 py-0.5 rounded border border-blue-900 font-mono">
-                              Pixel: {tenant.pixel_id}
-                            </span>
-                          )}
+                            {trialBadge && (
+                              <span className="text-[8px] bg-amber-950/90 text-amber-300 px-1.5 py-0.5 rounded border border-amber-700/70 font-mono">
+                                {trialBadge}
+                              </span>
+                            )}
+                            {tenant.pixel_id && (
+                              <span className="text-[8px] bg-blue-950 text-blue-400 px-1 py-0.5 rounded border border-blue-900 font-mono">
+                                Pixel: {tenant.pixel_id}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[10px] font-mono text-emerald-400 mt-0.5">
+                            Code: <strong className="text-white">{tenant.referral_code}</strong> • Traffic: {tenant.referral_entries || 0} Ref / {tenant.discovery_entries || 0} Disc
+                          </p>
                         </div>
-                        <p className="text-[10px] font-mono text-emerald-400 mt-0.5">
-                          Code: <strong className="text-white">{tenant.referral_code}</strong> • Traffic: {tenant.referral_entries || 0} Ref / {tenant.discovery_entries || 0} Disc
-                        </p>
                       </div>
 
                       <div className="flex items-center gap-2 w-full sm:w-auto justify-end flex-wrap">
@@ -1060,6 +1075,16 @@ export default function MasterSection({ session, onSessionChange, onManageTenant
                           />
                           <span className="text-xs font-mono text-slate-400">%</span>
                         </div>
+
+                        <button
+                          type="button"
+                          onClick={() => setPhotoManagerTenant(tenant)}
+                          className="px-2.5 py-1.5 bg-blue-950/90 hover:bg-blue-900 text-blue-200 rounded text-[10px] font-bold flex items-center gap-1 border border-blue-700/80 cursor-pointer"
+                          title="Upload tenant logo or photos to hitech-images"
+                        >
+                          <Camera className="w-3 h-3 text-blue-300" />
+                          <span>Upload photo / logo</span>
+                        </button>
 
                         {onManageTenant && (
                           <button
@@ -1363,6 +1388,20 @@ export default function MasterSection({ session, onSessionChange, onManageTenant
           showSaveStatus(res.message || (res.ok ? `PIN updated for ${payload.tenantName}` : "Failed to update tenant PIN."));
         }}
       />
+
+      {isLoggedIn && (
+        <TenantPhotoManagerModal
+          tenant={photoManagerTenant}
+          session={activeSession}
+          onClose={() => setPhotoManagerTenant(null)}
+          onTenantUpdated={(updated) => {
+            setHubTenants((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+            setPhotoManagerTenant(updated);
+            if (onTenantUpdated) onTenantUpdated(updated);
+            showSaveStatus("Photo saved");
+          }}
+        />
+      )}
     </div>
   );
 }

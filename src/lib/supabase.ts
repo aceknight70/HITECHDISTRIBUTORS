@@ -1243,7 +1243,7 @@ export function ensureEmpty30PhotoSlots(photos?: string[]): string[] {
 }
 
 export function ensureTenantGallerySlots(tenant?: Partial<HubTenant> | null, photos?: string[]): string[] {
-  if (tenant && isCustomGalleryOnlyTenant(tenant as HubTenant)) {
+  if (tenant && (isCustomGalleryOnlyTenant(tenant as HubTenant) || Boolean(tenant.contact_info?.is_affiliate_only))) {
     return ensureEmpty30PhotoSlots(photos);
   }
   return ensure30PhotoSlots(photos);
@@ -1549,7 +1549,7 @@ export async function fetchHubTenants(): Promise<HubTenant[]> {
       const matchFallback = fallback.find(f => f.id === supaTenant.id);
       const cachedPhotos = matchServer?.photos || matchFallback?.photos;
 
-      const isCustomOnly = isCustomGalleryOnlyTenant(supaTenant);
+      const isCustomOnly = isCustomGalleryOnlyTenant(supaTenant) || Boolean(supaTenant.contact_info?.is_affiliate_only);
       let mergedPhotos = ensureTenantGallerySlots(supaTenant, supaTenant.photos);
       if (Array.isArray(cachedPhotos) && cachedPhotos.length > 0) {
         mergedPhotos = mergedPhotos.map((photo, idx) => {
@@ -1689,6 +1689,105 @@ export async function saveHubTenant(tenant: HubTenant) {
   } catch (e) {
     console.warn("Supabase saveHubTenant error:", e);
   }
+}
+
+/**
+ * Upload a tenant logo/photo directly to the Supabase `hitech-images` storage bucket.
+ * Throws the real Supabase error instead of silently falling back to a data URL.
+ */
+export async function uploadTenantPhotoToBucket(file: File, tenantId: string): Promise<string> {
+  if (!isSupabaseConfigured) {
+    throw new Error("Supabase is not configured. Cannot upload to hitech-images storage bucket.");
+  }
+  if (!file || !file.type.startsWith("image/")) {
+    throw new Error("Please select an image file (JPG, PNG, or WebP).");
+  }
+
+  const nameParts = (file.name || "").split(".");
+  const rawExt = nameParts.length > 1 ? nameParts[nameParts.length - 1] : (file.type.split("/")[1] || "jpg");
+  const safeExt = rawExt.toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
+  const safeTenantId = (tenantId || "tenant").replace(/[^a-zA-Z0-9_-]/g, "");
+  const filePath = `tenants/${safeTenantId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${safeExt}`;
+
+  const { error: uploadError } = await supabase.storage
+    .from("hitech-images")
+    .upload(filePath, file, {
+      cacheControl: "3600",
+      upsert: true,
+      contentType: file.type || "image/jpeg",
+    });
+
+  if (uploadError) {
+    console.error("[uploadTenantPhotoToBucket] Supabase storage error:", {
+      message: uploadError.message,
+      name: (uploadError as any).name,
+      statusCode: (uploadError as any).statusCode,
+    });
+    throw new Error(uploadError.message || "Failed to upload photo to hitech-images bucket.");
+  }
+
+  const { data } = supabase.storage.from("hitech-images").getPublicUrl(filePath);
+  if (!data?.publicUrl) {
+    throw new Error("Photo uploaded, but could not get its public URL from hitech-images.");
+  }
+  return data.publicUrl;
+}
+
+/**
+ * Update ONLY the `photos` column for a tenant in `hublet_tenants`.
+ * Throws the real Supabase error if the update fails or affects no row.
+ */
+export async function updateHubTenantPhotos(tenant: HubTenant, photos: string[]): Promise<HubTenant> {
+  if (!isSupabaseConfigured) {
+    throw new Error("Supabase is not configured. Cannot save photo to hublet_tenants.");
+  }
+
+  const cleanPhotos = ensureTenantGallerySlots(tenant, photos);
+
+  const { data, error } = await supabase
+    .from("hublet_tenants")
+    .update({ photos: cleanPhotos })
+    .eq("id", tenant.id)
+    .select("id, photos")
+    .maybeSingle();
+
+  if (error) {
+    console.error("[updateHubTenantPhotos] Supabase update error:", {
+      message: error.message,
+      code: error.code,
+      details: error.details,
+      hint: error.hint,
+    });
+    throw new Error(error.message || "Failed to save photos in hublet_tenants.");
+  }
+
+  if (!data) {
+    throw new Error(`No matching tenant row found in hublet_tenants for ${tenant.tenant_name} (${tenant.referral_code}).`);
+  }
+
+  const updatedTenant: HubTenant = {
+    ...tenant,
+    photos: ensureTenantGallerySlots(tenant, Array.isArray(data.photos) ? data.photos : cleanPhotos),
+  };
+
+  // Keep local fallback and dev server photo cache in sync so removed photos do not resurrect
+  try {
+    const current = (await readFallback("hublet_tenants_fallback")) as HubTenant[];
+    if (Array.isArray(current)) {
+      const updatedList = current.map(t => (t.id === updatedTenant.id ? { ...t, photos: updatedTenant.photos } : t));
+      await writeFallback("hublet_tenants_fallback", updatedList);
+    }
+  } catch (e) {}
+
+  try {
+    await fetch(`/api/tenants/${updatedTenant.id}/photos`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ photos: updatedTenant.photos }),
+    });
+  } catch (e) {}
+
+  return updatedTenant;
 }
 
 export async function deleteHubTenant(id: string) {

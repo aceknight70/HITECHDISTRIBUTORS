@@ -92,6 +92,7 @@ import { InternalShop } from "./components/InternalShop";
 import { HubletTopNav } from "./components/HubletTopNav";
 import { TenantFloatingMenu } from "./components/TenantFloatingMenu";
 import { TenantShowroomBanners } from "./components/TenantShowroomBanners";
+import TenantPhotoManagerModal from "./components/TenantPhotoManagerModal";
 import { LegalPageModal, LegalPageId } from "./components/LegalPageModal";
 import { ArticleModal } from "./components/ArticleModal";
 import { EDITORIAL_ARTICLES, EditorialArticle } from "./data/articles";
@@ -1258,6 +1259,7 @@ export default function App() {
   const [showTenantSelfService, setShowTenantSelfService] = useState(false);
   const [tenantSelfServiceInitialTenant, setTenantSelfServiceInitialTenant] = useState<HubTenant | null>(null);
   const [tenantSelfServiceTab, setTenantSelfServiceTab] = useState<"gallery" | "products" | "orders" | "earnings" | "settings">("gallery");
+  const [managerPhotoTenant, setManagerPhotoTenant] = useState<HubTenant | null>(null);
   const [tenantProductLightbox, setTenantProductLightbox] = useState<{ product: HubTenantProduct; photos: string[]; index: number } | null>(null);
   const [activeProductPhotoIndex, setActiveProductPhotoIndex] = useState<Record<string, number>>({});
   const [activeTenantCategoryFilter, setActiveTenantCategoryFilter] = useState<string>("All");
@@ -5935,6 +5937,15 @@ Issue: ${escDesc}`;
                     setTenantSelfServiceTab(initialTab || "products");
                     setShowTenantSelfService(true);
                   }}
+                  onTenantUpdated={(updated) => {
+                    setHubTenants(prev => prev.map(t => t.id === updated.id ? updated : t));
+                    if (activeTenantSpace && activeTenantSpace.id === updated.id) {
+                      setActiveTenantSpace(updated);
+                    }
+                    if (authenticatedMerchantSession && authenticatedMerchantSession.id === updated.id) {
+                      setAuthenticatedMerchantSession(updated);
+                    }
+                  }}
                 />
               </motion.div>
             )}
@@ -6728,6 +6739,15 @@ Issue: ${escDesc}`;
                                   >
                                     <Link className="w-3 h-3 text-emerald-400" />
                                     <span>Link</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setManagerPhotoTenant(tenant)}
+                                    className="px-2 py-1 bg-blue-950/90 hover:bg-blue-900 text-blue-200 rounded text-[10px] font-bold flex items-center gap-1 border border-blue-700/80 cursor-pointer"
+                                    title="Upload tenant logo or photos to hitech-images"
+                                  >
+                                    <Camera className="w-3 h-3 text-blue-300" />
+                                    <span>Upload photo / logo</span>
                                   </button>
                                   <button
                                     type="button"
@@ -9891,6 +9911,25 @@ Issue: ${escDesc}`;
           useMockupFallback={false}
           slotLabel="Photo"
           tenantName={tenantProductLightbox.product.product_name}
+        />
+      )}
+
+      {/* Admin-only Tenant Photo / Logo Uploader Modal (Manager & Master only) */}
+      {managerIsLoggedIn && managerPhotoTenant && (
+        <TenantPhotoManagerModal
+          tenant={managerPhotoTenant}
+          session={hitechSession}
+          onClose={() => setManagerPhotoTenant(null)}
+          onTenantUpdated={(updated) => {
+            setHubTenants(prev => prev.map(t => t.id === updated.id ? updated : t));
+            setManagerPhotoTenant(updated);
+            if (activeTenantSpace && activeTenantSpace.id === updated.id) {
+              setActiveTenantSpace(updated);
+            }
+            if (authenticatedMerchantSession && authenticatedMerchantSession.id === updated.id) {
+              setAuthenticatedMerchantSession(updated);
+            }
+          }}
         />
       )}
 
