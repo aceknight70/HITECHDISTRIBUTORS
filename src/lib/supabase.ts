@@ -1017,6 +1017,7 @@ export interface HubTenant {
     review_date?: string;
     no_price_mode?: boolean;
     custom_gallery_only?: boolean;
+    is_affiliate_only?: boolean;
     hitech_whatsapp?: string;
   };
   invoicing_enabled: boolean;
@@ -1299,6 +1300,7 @@ export function getTenantTrialSummary(tenant?: HubTenant | null): string | null 
 }
 
 export const SHEMAU_TENANT_ID = "c1a9e7b0-4d3a-4b8e-9c2f-5e8a1b2c3d01";
+export const BENEVIA_TENANT_ID = "b7e4c2a1-9f3d-4e8b-a5c6-1d2e3f4a5b01";
 
 export const DEFAULT_INITIAL_TENANTS: HubTenant[] = [
   {
@@ -1425,6 +1427,29 @@ export const DEFAULT_INITIAL_TENANTS: HubTenant[] = [
     date_added: "2026-12-12T00:00:00.000Z",
     referral_entries: 0,
     discovery_entries: 0
+  },
+  {
+    id: BENEVIA_TENANT_ID,
+    tenant_name: "Benevia World",
+    category: "Full Affiliate Marketer — HiTech Equipment & Solar",
+    description: "Official HiTech Distributors affiliate partner. Benevia World focuses on referring customers to HiTech laptops, printers, accessories, and solar solutions. Browse the main HiTech showroom or tap Contact HiTech with referral code BENEVIA01 so your order is confirmed directly by HiTech.",
+    photos: ensureEmpty30PhotoSlots([]),
+    contact_info: {
+      phone: "+2349059187313",
+      whatsapp: "+2349059187313",
+      no_price_mode: true,
+      custom_gallery_only: true,
+      is_affiliate_only: true
+    },
+    invoicing_enabled: false,
+    referral_code: "BENEVIA01",
+    assigned_by: "master",
+    commission_rate: 1.0,
+    pixel_id: "",
+    status: "active",
+    date_added: "2026-12-23T00:00:00.000Z",
+    referral_entries: 0,
+    discovery_entries: 0
   }
 ];
 
@@ -1494,7 +1519,8 @@ export async function fetchHubTenants(): Promise<HubTenant[]> {
            (t.tenant_name?.toLowerCase().includes("shama") && defTenant.tenant_name.toLowerCase().includes("shama")) ||
            (t.tenant_name?.toLowerCase().includes("sumshi") && defTenant.tenant_name.toLowerCase().includes("sumshi")) ||
            (t.tenant_name?.toLowerCase().includes("wealth") && defTenant.tenant_name.toLowerCase().includes("wealth")) ||
-           (t.tenant_name?.toLowerCase().includes("shema") && defTenant.tenant_name.toLowerCase().includes("shema"))
+           (t.tenant_name?.toLowerCase().includes("shema") && defTenant.tenant_name.toLowerCase().includes("shema")) ||
+           (t.tenant_name?.toLowerCase().includes("benevia") && defTenant.tenant_name.toLowerCase().includes("benevia"))
     );
 
     if (existingIndex === -1) {
@@ -1679,6 +1705,19 @@ export function findMatchingTenant(tenants: HubTenant[], queryCode: string): Hub
     match = tenants.find(t =>
       t.tenant_name.toLowerCase().includes("shema") ||
       (t.referral_code || "").toUpperCase() === "SHEMAU01"
+    );
+    if (match) return match;
+  }
+
+  // 5d. Benevia World alias matches (BENEVIA, BENEVIA01, BENEVIAWORLD)
+  if (
+    normalized === "BENEVIA" ||
+    normalized === "BENEVIA01" ||
+    normalized.startsWith("BENEVIA")
+  ) {
+    match = tenants.find(t =>
+      t.tenant_name.toLowerCase().includes("benevia") ||
+      (t.referral_code || "").toUpperCase() === "BENEVIA01"
     );
     if (match) return match;
   }
@@ -2441,6 +2480,10 @@ function matchesTenantId(productTenantId: string, queryTenantId: string): boolea
   }
   if ((tid.includes("shema") || tid === SHEMAU_TENANT_ID) &&
       (ptid.includes("shema") || ptid === SHEMAU_TENANT_ID)) {
+    return true;
+  }
+  if ((tid.includes("benevia") || tid === BENEVIA_TENANT_ID) &&
+      (ptid.includes("benevia") || ptid === BENEVIA_TENANT_ID)) {
     return true;
   }
   return false;

@@ -9270,26 +9270,51 @@ Issue: ${escDesc}`;
               ) : visibleTenantProducts.length === 0 ? (
                 <div className="py-12 px-6 rounded-2xl bg-slate-900/60 border border-dashed border-slate-800 text-center flex flex-col items-center gap-3">
                   <Store className="w-10 h-10 text-slate-400" />
-                  <h4 className="text-sm font-bold text-white uppercase tracking-wider" style={{ color: "#ffffff" }}>No Products Currently Listed</h4>
+                  <h4 className="text-sm font-bold text-white uppercase tracking-wider" style={{ color: "#ffffff" }}>
+                    {activeTenantSpace.contact_info?.is_affiliate_only
+                      ? "Official HiTech Affiliate Partner"
+                      : "No Products Currently Listed"}
+                  </h4>
                   <p className="text-xs text-white max-w-sm" style={{ color: "#e2e8f0" }}>
-                    Products are being updated for {activeTenantSpace.tenant_name}. Reach out via WhatsApp for availability.
+                    {activeTenantSpace.contact_info?.is_affiliate_only
+                      ? `${activeTenantSpace.tenant_name} is a full affiliate marketer for HiTech Distributors. Browse the main HiTech showroom or chat with HiTech using referral code ${activeTenantSpace.referral_code}.`
+                      : `Products are being updated for ${activeTenantSpace.tenant_name}. Reach out via WhatsApp for availability.`}
                   </p>
-                  {hitechContactWaDigits && (
-                    <a 
-                      href={`https://wa.me/${hitechContactWaDigits}?text=${encodeURIComponent(`Good day HiTech. I am interested in ${activeTenantSpace.tenant_name} products. Please send me availability. Referral code: ${activeTenantSpace.referral_code}`)}`}
-                      target="_blank" 
-                      rel="noreferrer"
-                      onClick={() => {
-                        rememberEnteredTenant(activeTenantSpace);
-                        setInvoiceTenantCode(activeTenantSpace.referral_code);
-                      }}
-                      className="mt-2 px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold uppercase tracking-wider flex items-center gap-2"
-                      style={{ color: "#ffffff" }}
-                    >
-                      <MessageSquare className="w-4 h-4 text-white" />
-                      <span style={{ color: "#ffffff" }}>Contact HiTech</span>
-                    </a>
-                  )}
+                  <div className="flex flex-wrap items-center justify-center gap-2 mt-2">
+                    {activeTenantSpace.contact_info?.is_affiliate_only && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          rememberEnteredTenant(activeTenantSpace);
+                          setInvoiceTenantCode(activeTenantSpace.referral_code);
+                          setActiveTenantSpace(null);
+                          setCurrentRoom("showroom");
+                          setInStore(true);
+                        }}
+                        className="px-5 py-2.5 bg-blue-700 hover:bg-blue-600 text-white rounded-xl text-xs font-bold uppercase tracking-wider flex items-center gap-2 cursor-pointer"
+                        style={{ color: "#ffffff" }}
+                      >
+                        <Store className="w-4 h-4 text-white" />
+                        <span style={{ color: "#ffffff" }}>Browse HiTech Showroom</span>
+                      </button>
+                    )}
+                    {hitechContactWaDigits && (
+                      <a 
+                        href={`https://wa.me/${hitechContactWaDigits}?text=${encodeURIComponent(`Good day HiTech. I am coming from ${activeTenantSpace.tenant_name}. Please send me product availability. Referral code: ${activeTenantSpace.referral_code}`)}`}
+                        target="_blank" 
+                        rel="noreferrer"
+                        onClick={() => {
+                          rememberEnteredTenant(activeTenantSpace);
+                          setInvoiceTenantCode(activeTenantSpace.referral_code);
+                        }}
+                        className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold uppercase tracking-wider flex items-center gap-2"
+                        style={{ color: "#ffffff" }}
+                      >
+                        <MessageSquare className="w-4 h-4 text-white" />
+                        <span style={{ color: "#ffffff" }}>Contact HiTech</span>
+                      </a>
+                    )}
+                  </div>
                 </div>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
