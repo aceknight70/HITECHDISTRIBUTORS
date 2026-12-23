@@ -91,6 +91,7 @@ import { GalleryCard, getCategoryFallbackImage } from "./components/GalleryCard"
 import { InternalShop } from "./components/InternalShop";
 import { HubletTopNav } from "./components/HubletTopNav";
 import { TenantFloatingMenu } from "./components/TenantFloatingMenu";
+import { TenantShowroomBanners } from "./components/TenantShowroomBanners";
 import { LegalPageModal, LegalPageId } from "./components/LegalPageModal";
 import { ArticleModal } from "./components/ArticleModal";
 import { EDITORIAL_ARTICLES, EditorialArticle } from "./data/articles";
@@ -9260,7 +9261,7 @@ Issue: ${escDesc}`;
             </div>
 
             {/* 1. Tenant Name & Business Introduction */}
-            <section className="bg-gradient-to-br from-slate-900 to-slate-950 border border-slate-800 rounded-2xl p-5 sm:p-6 shadow-xl relative flex flex-col gap-4">
+            <section className="bg-gradient-to-br from-slate-900 to-slate-950 border border-slate-800 rounded-2xl p-4 sm:p-6 shadow-xl relative flex flex-col gap-4">
               <div className="flex items-start gap-4">
                 {visitorPhotos.length > 0 && (
                   <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl bg-slate-950 border border-slate-800 overflow-hidden flex-shrink-0 shadow-inner flex items-center justify-center">
@@ -9290,16 +9291,17 @@ Issue: ${escDesc}`;
                 </div>
               </div>
 
-              {/* Primary CTA directly under the tenant name — visible without scrolling */}
-              <button
-                type="button"
-                onClick={() => setPendingShowroomConfirm(activeTenantSpace)}
-                className="w-full py-3.5 px-5 bg-[#DC2626] hover:bg-[#B91C1C] text-white rounded-xl text-sm font-black uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg transition-colors cursor-pointer"
-                style={{ backgroundColor: "#DC2626", color: "#FFFFFF" }}
-              >
-                <Store className="w-4 h-4 shrink-0 text-white" />
-                <span>ENTER HITECH DISTRIBUTORS STOREFRONT</span>
-              </button>
+              {/* Matching stacked Tenant & HiTech Distributors banners directly under the tenant name */}
+              <TenantShowroomBanners
+                tenant={activeTenantSpace}
+                visitorPhotos={visitorPhotos}
+                tenantProducts={currentTenantProducts}
+                onJumpToStore={() => {
+                  const el = document.getElementById("tenant-products-section");
+                  if (el) el.scrollIntoView({ behavior: "smooth" });
+                }}
+                onEnterHiTechShowroom={() => setPendingShowroomConfirm(activeTenantSpace)}
+              />
 
               {(activeTenantSpace.contact_info?.owner_name || activeTenantSpace.contact_info?.location || activeTenantSpace.contact_info?.facebook) && (
                 <div className="flex flex-wrap gap-2 text-[11px] text-white">
@@ -9334,16 +9336,17 @@ Issue: ${escDesc}`;
                 </div>
               )}
 
-              {/* Second CTA directly under the About text */}
-              <button
-                type="button"
-                onClick={() => setPendingShowroomConfirm(activeTenantSpace)}
-                className="w-full py-3.5 px-5 bg-[#DC2626] hover:bg-[#B91C1C] text-white rounded-xl text-sm font-black uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg transition-colors cursor-pointer"
-                style={{ backgroundColor: "#DC2626", color: "#FFFFFF" }}
-              >
-                <Store className="w-4 h-4 shrink-0 text-white" />
-                <span>ENTER HITECH DISTRIBUTORS STOREFRONT</span>
-              </button>
+              {/* Second matching pair directly under the About text */}
+              <TenantShowroomBanners
+                tenant={activeTenantSpace}
+                visitorPhotos={visitorPhotos}
+                tenantProducts={currentTenantProducts}
+                onJumpToStore={() => {
+                  const el = document.getElementById("tenant-products-section");
+                  if (el) el.scrollIntoView({ behavior: "smooth" });
+                }}
+                onEnterHiTechShowroom={() => setPendingShowroomConfirm(activeTenantSpace)}
+              />
             </section>
 
             {/* 2. CONTACT ROW (one full-width gold-and-green Chat button; hidden if tenant has no number) */}
