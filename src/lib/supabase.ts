@@ -1252,10 +1252,10 @@ export function ensureTenantGallerySlots(tenant?: Partial<HubTenant> | null, pho
 export function getVisitorGalleryPhotos(tenant?: HubTenant | null): string[] {
   if (!tenant) return [];
   const raw = Array.isArray(tenant.photos) ? tenant.photos : [];
-  if (isCustomGalleryOnlyTenant(tenant)) {
+  if (isCustomGalleryOnlyTenant(tenant) || Boolean(tenant.contact_info?.is_affiliate_only)) {
     return raw.filter(p => typeof p === "string" && p.trim() !== "" && !DEFAULT_30_SLOT_MOCKUPS.includes(p));
   }
-  return raw;
+  return raw.filter(p => typeof p === "string" && p.trim() !== "");
 }
 
 export function getProductPhotos(prod?: Partial<HubTenantProduct> | null): string[] {
@@ -1427,31 +1427,75 @@ export const DEFAULT_INITIAL_TENANTS: HubTenant[] = [
     date_added: "2026-12-12T00:00:00.000Z",
     referral_entries: 0,
     discovery_entries: 0
-  },
-  {
-    id: BENEVIA_TENANT_ID,
-    tenant_name: "Benevia World",
-    category: "Full Affiliate Marketer — HiTech Equipment & Solar",
-    description: "Official HiTech Distributors affiliate partner. Benevia World focuses on referring customers to HiTech laptops, printers, accessories, and solar solutions. Browse the main HiTech showroom or tap Contact HiTech with referral code BENEVIA01 so your order is confirmed directly by HiTech.",
-    photos: ensureEmpty30PhotoSlots([]),
-    contact_info: {
-      phone: "+2349059187313",
-      whatsapp: "+2349059187313",
-      no_price_mode: true,
-      custom_gallery_only: true,
-      is_affiliate_only: true
-    },
-    invoicing_enabled: false,
-    referral_code: "BENEVIA01",
-    assigned_by: "master",
-    commission_rate: 1.0,
-    pixel_id: "",
-    status: "active",
-    date_added: "2026-12-23T00:00:00.000Z",
-    referral_entries: 0,
-    discovery_entries: 0
   }
 ];
+
+export async function fetchHubTenantByCode(code: string): Promise<HubTenant | null> {
+  const clean = (code || "").trim();
+  if (!clean || !isSupabaseConfigured) return null;
+
+  const safeColumns =
+    "id, tenant_name, description, category, photos, contact_info, invoicing_enabled, referral_code, assigned_by, commission_rate, pixel_id, status, date_added, referral_entries, discovery_entries";
+
+  const normalizeSingleTenant = (row: any): HubTenant => {
+    const { pin: _pin, pin_hash: _pinHash, ...safeTenant } = row;
+    const rawPhotos = Array.isArray(safeTenant.photos) ? safeTenant.photos : [];
+    const realPhotos = rawPhotos.filter(
+      (p: any) => typeof p === "string" && p.trim() !== "" && !DEFAULT_30_SLOT_MOCKUPS.includes(p)
+    );
+    return {
+      ...safeTenant,
+      category: typeof safeTenant.category === "string" ? safeTenant.category : "",
+      description: typeof safeTenant.description === "string" ? safeTenant.description : "",
+      contact_info: safeTenant.contact_info && typeof safeTenant.contact_info === "object" ? safeTenant.contact_info : {},
+      photos: realPhotos,
+    } as HubTenant;
+  };
+
+  try {
+    const { data, error } = await supabase
+      .from("hublet_tenants")
+      .select(safeColumns)
+      .ilike("referral_code", clean)
+      .limit(1);
+
+    if (!error && Array.isArray(data) && data.length > 0) {
+      return normalizeSingleTenant(data[0]);
+    }
+  } catch (e) {
+    console.warn("Single-tenant lookup by code failed:", e);
+  }
+
+  // Secondary check: match known shorthand alias ONLY if exact code returned no row
+  const normalized = clean.replace(/[^A-Z0-9]/gi, "").toUpperCase();
+  const aliasMap: Record<string, string> = {
+    MARTINS: "MARTINSQW13",
+    MARTIN: "MARTINSQW13",
+    MARTINS13: "MARTINSQW13",
+    SHAMA: "SHAMASFINDINGS01",
+    SHAMAS: "SHAMASFINDINGS01",
+    WEALTH: "WEALTHFISH01",
+    SHEMAU: "SHEMAU01",
+    SHEMA: "SHEMAU01",
+    BENEVIA: "BENEVIA01",
+    BENEVIAWORLD: "BENEVIA01",
+  };
+  const aliasCode = aliasMap[normalized];
+  if (aliasCode && aliasCode.toUpperCase() !== clean.toUpperCase()) {
+    try {
+      const { data, error } = await supabase
+        .from("hublet_tenants")
+        .select(safeColumns)
+        .ilike("referral_code", aliasCode)
+        .limit(1);
+      if (!error && Array.isArray(data) && data.length > 0) {
+        return normalizeSingleTenant(data[0]);
+      }
+    } catch (e) {}
+  }
+
+  return null;
+}
 
 export async function fetchHubTenants(): Promise<HubTenant[]> {
   let list: HubTenant[] = [];
@@ -2098,6 +2142,33 @@ export async function logTenantTraffic(tenant_id: string, referral_code: string,
     return t;
   });
   await writeFallback("hublet_tenants_fallback", updated);
+}
+
+export type TenantInterestAction =
+  | "enter_showroom"
+  | "view_product"
+  | "whatsapp"
+  | "add_to_order"
+  | "cooperative";
+
+export async function logTenantInterest(params: {
+  referralCode?: string | null;
+  productId?: string | number | null;
+  productName?: string | null;
+  action: TenantInterestAction;
+}): Promise<void> {
+  const code = (params.referralCode || "").trim();
+  if (!code || !isSupabaseConfigured) return;
+  try {
+    await supabase.rpc("hitech_log_tenant_interest", {
+      p_referral_code: code,
+      p_product_id: params.productId != null && String(params.productId).trim() !== "" ? String(params.productId) : null,
+      p_product_name: params.productName ? String(params.productName) : null,
+      p_action: params.action,
+    });
+  } catch {
+    // Quietly ignore tracking errors so the customer's action always succeeds.
+  }
 }
 
 // -------------------------------------------------------------

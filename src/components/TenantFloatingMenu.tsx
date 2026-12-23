@@ -149,7 +149,7 @@ export const TenantFloatingMenu: React.FC<TenantFloatingMenuProps> = ({
           {/* 2) Contact HiTech Distributors */}
           <a
             href={`https://wa.me/${hitechContactWaDigits}?text=${encodeURIComponent(
-              `Good day HiTech. I am browsing ${tenant.tenant_name}. Please send me current prices and availability. Referral code: ${tenant.referral_code}`
+              `Good day HiTech Distributors. I am browsing ${tenant.tenant_name}. Please send me current prices and availability. Referral code: ${tenant.referral_code}`
             )}`}
             target="_blank"
             rel="noreferrer"

@@ -421,7 +421,8 @@ const ProductDetailOverlay = ({
   addToCart,
   onAskCoop,
   canManage = false,
-  WA_SALES
+  WA_SALES,
+  referralCode,
 }: {
   selectedProduct: Product | SolarProduct | null;
   setSelectedProduct: (p: Product | SolarProduct | null) => void;
@@ -434,6 +435,7 @@ const ProductDetailOverlay = ({
   onAskCoop?: (p: Product | SolarProduct) => void;
   canManage?: boolean;
   WA_SALES: string;
+  referralCode?: string;
 }) => {
   const [activeView, setActiveView] = useState<"Manual" | "Front" | "Side" | "Back" | "Top">("Manual");
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
@@ -923,7 +925,18 @@ const ProductDetailOverlay = ({
               <div className="flex flex-wrap gap-2 pt-2 mt-auto">
                 <button
                   onClick={() => {
-                    const text = `Hello HiTech, I would like to make an enquiry about: ${selectedProduct.n} (Price: ${formattedDisplayPrice})`;
+                    const cleanRef = (referralCode || "").trim().toUpperCase();
+                    const text = cleanRef
+                      ? `Hello HiTech Distributors, I am interested in ${selectedProduct.n}, ${formattedDisplayPrice}. Referral code: ${cleanRef}`
+                      : `Hello HiTech Distributors, I am interested in ${selectedProduct.n}, ${formattedDisplayPrice}.`;
+                    if (cleanRef) {
+                      db.logTenantInterest({
+                        referralCode: cleanRef,
+                        productId: selectedProduct.id,
+                        productName: selectedProduct.n,
+                        action: "whatsapp",
+                      });
+                    }
                     window.open(`https://wa.me/${WA_SALES}?text=${encodeURIComponent(text)}`, "_blank");
                   }}
                   className="flex-1 min-w-[120px] py-3 bg-[#25D366] hover:bg-[#1da851] text-white rounded-xl text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-lg cursor-pointer"
@@ -1138,11 +1151,33 @@ export default function App() {
   const [showCoopDesk, setShowCoopDesk] = useState(false);
 
   const handleOpenCoopRequest = (prod: Product | SolarProduct) => {
+    const activeRef = (enteredTenant?.referral_code || invoiceTenantCode || "").trim().toUpperCase();
+    if (activeRef) {
+      db.logTenantInterest({
+        referralCode: activeRef,
+        productId: (prod as any).id || (prod as any).pn || prod.n,
+        productName: prod.n,
+        action: "cooperative",
+      });
+    }
     setCoopRequestTarget({
       id: String((prod as any).id || (prod as any).pn || prod.n),
       name: prod.n,
       displayPrice: getDisplayPrice(prod),
     });
+  };
+
+  const handleViewProduct = (prod: Product | SolarProduct) => {
+    setSelectedProduct(prod);
+    const activeRef = (enteredTenant?.referral_code || invoiceTenantCode || "").trim().toUpperCase();
+    if (activeRef) {
+      db.logTenantInterest({
+        referralCode: activeRef,
+        productId: (prod as any).id || (prod as any).pn || prod.n,
+        productName: prod.n,
+        action: "view_product",
+      });
+    }
   };
 
   useEffect(() => {
@@ -1204,6 +1239,9 @@ export default function App() {
   const [tenantEntryCode, setTenantEntryCode] = useState("");
   // Confirmation screen state
   const [pendingTenantConfirmation, setPendingTenantConfirmation] = useState<{ tenant: HubTenant; source: 'referral' | 'discovery' } | null>(null);
+  const [pendingShowroomConfirm, setPendingShowroomConfirm] = useState<HubTenant | null>(null);
+  const [tenantLookupOverlay, setTenantLookupOverlay] = useState<{ active: boolean; tenantName: string | null }>({ active: false, tenantName: null });
+  const [tenantLookupError, setTenantLookupError] = useState<string>("");
   const [invoiceTenantCode, setInvoiceTenantCode] = useState("");
   const [currentTenantProducts, setCurrentTenantProducts] = useState<HubTenantProduct[]>([]);
   const [loadingTenantProducts, setLoadingTenantProducts] = useState(false);
@@ -1259,25 +1297,24 @@ export default function App() {
   const [pendingManagerTenantPinSet, setPendingManagerTenantPinSet] = useState<{ referralCode: string; tenantName: string; newPin: string } | null>(null);
   const [tenantPinNotice, setTenantPinNotice] = useState<{ ok: boolean; message: string } | null>(null);
 
-  // Customer session memory: remember which tenant the customer entered through for the whole session
+  // Customer visit referral code: strictly IN MEMORY ONLY (cleared when tab closes; never loaded from device storage)
   const [enteredTenant, setEnteredTenant] = useState<HubTenant | null>(null);
 
   const rememberEnteredTenant = (tenant: HubTenant) => {
     setEnteredTenant(tenant);
-    try {
-      sessionStorage.setItem("hitech_entered_tenant", JSON.stringify({
-        id: tenant.id,
-        tenant_name: tenant.tenant_name,
-        referral_code: tenant.referral_code,
-        category: tenant.category
-      }));
-      sessionStorage.setItem("hitech_entered_tenant_id", tenant.id);
-      sessionStorage.setItem("hitech_entered_tenant_code", tenant.referral_code || "");
-      sessionStorage.setItem("hitech_entered_tenant_name", tenant.tenant_name);
-    } catch (e) {}
+    setInvoiceTenantCode(tenant.referral_code || "");
   };
 
-  // Sync authenticated merchant session & entered customer tenant from sessionStorage when hubTenants load
+  // Clear any legacy saved "last tenant" keys on mount, and sync only authenticated merchant owner session
+  useEffect(() => {
+    try {
+      sessionStorage.removeItem("hitech_entered_tenant");
+      sessionStorage.removeItem("hitech_entered_tenant_id");
+      sessionStorage.removeItem("hitech_entered_tenant_code");
+      sessionStorage.removeItem("hitech_entered_tenant_name");
+    } catch (e) {}
+  }, []);
+
   useEffect(() => {
     try {
       const savedMerchantId = sessionStorage.getItem("hitech_auth_merchant_id");
@@ -1287,23 +1324,81 @@ export default function App() {
           setAuthenticatedMerchantSession(found);
         }
       }
-
-      const savedEnteredTenant = sessionStorage.getItem("hitech_entered_tenant");
-      if (savedEnteredTenant) {
-        const parsed = JSON.parse(savedEnteredTenant);
-        if (hubTenants.length > 0) {
-          const foundTenant = hubTenants.find(t => t.id === parsed.id || (t.referral_code && t.referral_code.toUpperCase() === (parsed.referral_code || "").toUpperCase()));
-          if (foundTenant) {
-            setEnteredTenant(foundTenant);
-          } else {
-            setEnteredTenant(parsed);
-          }
-        } else {
-          setEnteredTenant(parsed);
-        }
-      }
     } catch (e) {}
   }, [hubTenants]);
+
+  // FAST SINGLE-TENANT OPEN: Read ?tenant= (or legacy ?ref=) immediately on mount
+  // and fetch ONLY that one row straight from Supabase — never waits for full catalogue.
+  const openTenantByCodeFast = async (rawCode: string, source: 'referral' | 'discovery' = 'referral') => {
+    const cleanCode = rawCode.trim();
+    if (!cleanCode) return false;
+    setTenantLookupError("");
+    setTenantLookupOverlay({ active: true, tenantName: null });
+    try {
+      const matched = await db.fetchHubTenantByCode(cleanCode);
+      if (matched) {
+        setTenantLookupOverlay({ active: true, tenantName: matched.tenant_name });
+        rememberEnteredTenant(matched);
+        setActiveTenantSpace(matched);
+        setPendingTenantConfirmation(null);
+        setShowTenantDirectory(false);
+        setInStore(true);
+        // Existing visit logging runs quietly in the background
+        logTenantTraffic(matched.id, matched.referral_code, source).catch(() => {});
+        setTenantLookupOverlay({ active: false, tenantName: null });
+        return true;
+      } else {
+        setTenantLookupOverlay({ active: false, tenantName: null });
+        return false;
+      }
+    } catch (e) {
+      setTenantLookupOverlay({ active: false, tenantName: null });
+      return false;
+    }
+  };
+
+  useEffect(() => {
+    const urlParams = new URLSearchParams(window.location.search);
+    const tenantParam = urlParams.get('tenant');
+    const refCode = urlParams.get('ref');
+    const initialCode = (tenantParam || refCode || "").trim();
+    if (!initialCode) return;
+
+    let cancelled = false;
+    (async () => {
+      setTenantLookupOverlay({ active: true, tenantName: null });
+      try {
+        const matched = await db.fetchHubTenantByCode(initialCode);
+        if (cancelled) return;
+        if (matched) {
+          setTenantLookupOverlay({ active: true, tenantName: matched.tenant_name });
+          rememberEnteredTenant(matched);
+          setActiveTenantSpace(matched);
+          setPendingTenantConfirmation(null);
+          setShowTenantDirectory(false);
+          setInStore(true);
+          // Existing visit logging quietly in the background
+          logTenantTraffic(matched.id, matched.referral_code, 'referral').catch(() => {});
+        } else if (tenantParam) {
+          setTenantUrlNotice(`Tenant code "${initialCode}" was not recognized. Welcome to HiTech Distributors main showroom.`);
+          setTimeout(() => setTenantUrlNotice(""), 7000);
+        }
+      } catch (e) {
+        if (!cancelled && tenantParam) {
+          setTenantUrlNotice(`Could not load tenant code "${initialCode}". Welcome to HiTech Distributors main showroom.`);
+          setTimeout(() => setTenantUrlNotice(""), 7000);
+        }
+      } finally {
+        if (!cancelled) {
+          setTenantLookupOverlay({ active: false, tenantName: null });
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const [lightboxPhotoIndex, setLightboxPhotoIndex] = useState<number | null>(null);
   const [rcpPromoCode, setRcpPromoCode] = useState("");
   const [rcpCommissionLogged, setRcpCommissionLogged] = useState<string | null>(null);
@@ -1334,14 +1429,14 @@ export default function App() {
 
   // Lock background body scroll whenever tenant space or modal is open to ensure internal scrolling works 100%
   useEffect(() => {
-    if (activeTenantSpace || showTenantDirectory || pendingTenantConfirmation || showAllyDirectory || activeAllyModal || showTenantSelfService || showQuestionLog || coopRequestTarget !== null || showCheckMyInvite || showCoopMyRequest || showCoopDesk || lightboxPhotoIndex !== null || tenantProductLightbox !== null || orderingProduct !== null || masterEditingPinTenant !== null) {
+    if (activeTenantSpace || showTenantDirectory || pendingTenantConfirmation || pendingShowroomConfirm || showAllyDirectory || activeAllyModal || showTenantSelfService || showQuestionLog || coopRequestTarget !== null || showCheckMyInvite || showCoopMyRequest || showCoopDesk || lightboxPhotoIndex !== null || tenantProductLightbox !== null || orderingProduct !== null || masterEditingPinTenant !== null) {
       const origOverflow = document.body.style.overflow;
       document.body.style.overflow = "hidden";
       return () => {
         document.body.style.overflow = origOverflow;
       };
     }
-  }, [activeTenantSpace, showTenantDirectory, pendingTenantConfirmation, showAllyDirectory, activeAllyModal, showTenantSelfService, showQuestionLog, coopRequestTarget, showCheckMyInvite, showCoopMyRequest, showCoopDesk, lightboxPhotoIndex, tenantProductLightbox, orderingProduct, masterEditingPinTenant]);
+  }, [activeTenantSpace, showTenantDirectory, pendingTenantConfirmation, pendingShowroomConfirm, showAllyDirectory, activeAllyModal, showTenantSelfService, showQuestionLog, coopRequestTarget, showCheckMyInvite, showCoopMyRequest, showCoopDesk, lightboxPhotoIndex, tenantProductLightbox, orderingProduct, masterEditingPinTenant]);
 
   const [staffDirectory, setStaffDirectory] = useState([
     { id: "HTD-001", name: "Alice K.", role: "Sales Rep" },
@@ -2011,39 +2106,23 @@ export default function App() {
           setHubAllies(allies);
           setHubTenants(tenants);
           
-          // Handle initial URL parameters for shareable tenant / ally links (?tenant=CODE, ?ally=CODE, ?ref=CODE)
+          // Handle ally / legacy ref URL parameters (tenant links are handled immediately on mount for speed)
           const urlParams = new URLSearchParams(window.location.search);
           const tenantParam = urlParams.get('tenant');
           const allyParam = urlParams.get('ally');
           const refCode = urlParams.get('ref');
 
-          if (tenantParam) {
-            const cleanCode = tenantParam.trim();
-            const matchedTenant = findMatchingTenant(tenants, cleanCode);
-            if (matchedTenant) {
-              // Automatically skip straight to confirmation screen ("Is this who you want to buy from?")
-              setPendingTenantConfirmation({ tenant: matchedTenant, source: 'referral' });
-            } else {
-              // Fail gracefully: show normal landing page with a brief notice, not an error
-              setTenantUrlNotice(`Tenant code "${cleanCode}" was not recognized. Welcome to HiTech Distributors main showroom.`);
-              setTimeout(() => setTenantUrlNotice(""), 7000);
-            }
-          } else if (allyParam) {
+          if (!tenantParam && allyParam) {
             const cleanAlly = allyParam.trim();
             const matchedAlly = allies.find(a => a.referral_code?.toUpperCase() === cleanAlly.toUpperCase());
             if (matchedAlly && !sessionStorage.getItem('logged_ally_ref_' + matchedAlly.id)) {
               await logAllyReferral(matchedAlly.id, matchedAlly.referral_code);
               sessionStorage.setItem('logged_ally_ref_' + matchedAlly.id, 'true');
             }
-          } else if (refCode) {
-            // Backward-compatible fallback for generic ?ref=
+          } else if (!tenantParam && refCode) {
             const cleanRef = refCode.trim();
-            const matchedTenant = findMatchingTenant(tenants, cleanRef);
             const matchedAlly = allies.find(a => a.referral_code?.toUpperCase() === cleanRef.toUpperCase());
-
-            if (matchedTenant) {
-              setPendingTenantConfirmation({ tenant: matchedTenant, source: 'referral' });
-            } else if (matchedAlly && !sessionStorage.getItem('logged_ally_ref_' + matchedAlly.id)) {
+            if (matchedAlly && !sessionStorage.getItem('logged_ally_ref_' + matchedAlly.id)) {
               await logAllyReferral(matchedAlly.id, matchedAlly.referral_code);
               sessionStorage.setItem('logged_ally_ref_' + matchedAlly.id, 'true');
             }
@@ -2468,6 +2547,15 @@ export default function App() {
     } else {
       setCart([...cart, { product, quantity: 1 }]);
     }
+    const activeRef = (enteredTenant?.referral_code || invoiceTenantCode || "").trim().toUpperCase();
+    if (activeRef) {
+      db.logTenantInterest({
+        referralCode: activeRef,
+        productId: product.id,
+        productName: product.n,
+        action: "add_to_order",
+      });
+    }
   };
 
   const updateCartQty = (productId: string, delta: number) => {
@@ -2565,8 +2653,11 @@ export default function App() {
     }
 
     // Auto-record Tenant Commission if promo code used
-    if (invoiceTenantCode) {
-      const matchedTenant = hubTenants.find(t => t.referral_code.toUpperCase() === invoiceTenantCode.trim().toUpperCase());
+    const effectiveRefCode = (invoiceTenantCode || enteredTenant?.referral_code || "").trim().toUpperCase();
+    if (effectiveRefCode) {
+      const matchedTenant =
+        (enteredTenant && enteredTenant.referral_code?.toUpperCase() === effectiveRefCode ? enteredTenant : undefined) ||
+        hubTenants.find(t => t.referral_code?.toUpperCase() === effectiveRefCode);
       if (matchedTenant) {
         const rate = matchedTenant.commission_rate ?? 1.0;
         const commAmount = (totalAmount * rate) / 100;
@@ -2588,9 +2679,10 @@ export default function App() {
       }
     }
 
-    const waText = `📋 New Invoice #${newInvoiceId} from ${customerName}
-Total: ₦${totalAmount.toLocaleString()}
-
+    const referralLine = effectiveRefCode ? `\nReferral code: ${effectiveRefCode}\n` : "";
+    const waText = `Hello HiTech Distributors,
+📋 New Invoice #${newInvoiceId} from ${customerName}
+Total: ₦${totalAmount.toLocaleString()}${referralLine}
 Customer: ${customerName}
 Phone: ${customerPhone}
 Email: ${customerEmail || "N/A"}
@@ -2916,7 +3008,14 @@ Issue: ${escDesc}`;
               }
             } else if (call.name === "open_whatsapp") {
               const { enquiryText } = call.args;
-              const link = `https://wa.me/${WA_SALES}?text=${encodeURIComponent(enquiryText)}`;
+              const activeRef = (enteredTenant?.referral_code || invoiceTenantCode || "").trim().toUpperCase();
+              const fullText = activeRef && !String(enquiryText || "").includes(activeRef)
+                ? `${enquiryText}\nReferral code: ${activeRef}`
+                : enquiryText;
+              if (activeRef) {
+                db.logTenantInterest({ referralCode: activeRef, action: "whatsapp" });
+              }
+              const link = `https://wa.me/${WA_SALES}?text=${encodeURIComponent(fullText)}`;
               setChatMessages(prev => [...prev, { sender: "ai", text: `[System Action]: Opening WhatsApp enquiry link for you...` }]);
               window.open(link, "_blank");
             }
@@ -3965,15 +4064,14 @@ Issue: ${escDesc}`;
                     setTenantEntryCode(e.target.value.toUpperCase());
                     if (tenantCodeError) setTenantCodeError("");
                   }}
-                  placeholder="e.g. WEALTHFISH01, SHAMASFINDINGS01, MARTINSQW13"
+                  placeholder="Enter your referral code"
                   className="w-full min-w-0 box-border bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs font-mono text-white uppercase focus:border-emerald-500 focus:outline-none placeholder-slate-500 tracking-wider"
-                  onKeyDown={(e) => {
+                  onKeyDown={async (e) => {
                     if (e.key === "Enter") {
                       const code = tenantEntryCode.trim();
                       if (!code) return;
-                      const matched = findMatchingTenant(hubTenants, code);
-                      if (matched) {
-                        setPendingTenantConfirmation({ tenant: matched, source: 'referral' });
+                      const ok = await openTenantByCodeFast(code, 'referral');
+                      if (ok) {
                         setTenantEntryCode("");
                         setTenantCodeError("");
                       } else {
@@ -3983,12 +4081,11 @@ Issue: ${escDesc}`;
                   }}
                 />
                 <button 
-                  onClick={() => {
+                  onClick={async () => {
                     const code = tenantEntryCode.trim();
                     if (!code) return;
-                    const matched = findMatchingTenant(hubTenants, code);
-                    if (matched) {
-                      setPendingTenantConfirmation({ tenant: matched, source: 'referral' });
+                    const ok = await openTenantByCodeFast(code, 'referral');
+                    if (ok) {
                       setTenantEntryCode("");
                       setTenantCodeError("");
                     } else {
@@ -4001,49 +4098,10 @@ Issue: ${escDesc}`;
                 </button>
               </div>
 
-              {/* Quick Select Buttons for Available Registered Tenants */}
-              <div className="flex flex-wrap items-center gap-1.5 mt-2.5">
-                <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Quick Select:</span>
-                {hubTenants.filter(t => t.status === 'active' || t.status === 'trial').map(t => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => {
-                      setPendingTenantConfirmation({ tenant: t, source: 'referral' });
-                      setTenantEntryCode("");
-                      setTenantCodeError("");
-                    }}
-                    className="text-[10px] font-mono font-bold bg-emerald-950/80 hover:bg-emerald-900 border border-emerald-700/60 hover:border-emerald-500 text-emerald-300 px-2.5 py-1 rounded transition-colors cursor-pointer flex items-center gap-1 shadow-sm"
-                    title={`Click to enter ${t.tenant_name}'s storefront`}
-                  >
-                    <span>{t.tenant_name.split(" ")[0]}</span>
-                    <span className="text-slate-400 font-normal">({t.referral_code})</span>
-                  </button>
-                ))}
-              </div>
-
               {tenantCodeError && (
-                <div className="mt-2.5 p-2.5 bg-red-950/80 border border-red-800 text-red-300 rounded text-[11px] font-mono flex flex-col gap-1.5">
-                  <div className="flex items-center gap-2">
-                    <AlertCircle className="w-3.5 h-3.5 text-red-400 flex-shrink-0" />
-                    <span>{tenantCodeError} Click an active merchant below:</span>
-                  </div>
-                  <div className="flex flex-wrap gap-1.5 pl-5">
-                    {hubTenants.filter(t => t.status === 'active' || t.status === 'trial').map(t => (
-                      <button
-                        key={t.id}
-                        type="button"
-                        onClick={() => {
-                          setPendingTenantConfirmation({ tenant: t, source: 'referral' });
-                          setTenantEntryCode("");
-                          setTenantCodeError("");
-                        }}
-                        className="underline text-emerald-400 hover:text-emerald-300 cursor-pointer font-bold"
-                      >
-                        {t.tenant_name.split(" ")[0]} ({t.referral_code})
-                      </button>
-                    ))}
-                  </div>
+                <div className="mt-2.5 p-2.5 bg-red-950/80 border border-red-800 text-red-300 rounded text-[11px] font-mono flex items-center gap-2">
+                  <AlertCircle className="w-3.5 h-3.5 text-red-400 flex-shrink-0" />
+                  <span>{tenantCodeError}</span>
                 </div>
               )}
               <div className="mt-3 pt-2.5 border-t border-slate-800 flex flex-wrap justify-between items-center gap-2 text-[10px]">
@@ -4159,32 +4217,13 @@ Issue: ${escDesc}`;
             authenticatedMerchantSession={authenticatedMerchantSession}
           />
 
-          {/* Persistent Customer Tenant Referral Bar */}
+          {/* Single small showroom referral banner (in-memory only for this visit) */}
           {enteredTenant && !activeTenantSpace && (
-            <div className="w-full bg-emerald-950 border-b-2 border-emerald-500/60 px-4 py-2 flex items-center justify-between gap-3 shadow-md z-30">
-              <div className="flex items-center gap-2 min-w-0">
-                <div className="w-6 h-6 rounded-full bg-emerald-500/20 border border-emerald-400/60 flex items-center justify-center flex-shrink-0">
-                  <Store className="w-3.5 h-3.5 text-emerald-300" />
-                </div>
-                <div className="truncate">
-                  <p className="text-xs font-bold text-white truncate">
-                    Exploring Main Showroom via <strong className="text-emerald-300 underline font-black">{enteredTenant.tenant_name}</strong>
-                  </p>
-                  <p className="text-[10px] text-emerald-400 font-mono">
-                    Promo Code: {enteredTenant.referral_code}
-                  </p>
-                </div>
-              </div>
-              <button
-                onClick={() => {
-                  setActiveTenantSpace(enteredTenant);
-                  setInStore(true);
-                }}
-                className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-black uppercase tracking-wider flex items-center gap-1.5 shadow-md transition-all flex-shrink-0 cursor-pointer"
-                title={`Direct return to ${enteredTenant.tenant_name}'s storefront`}
-              >
-                <span>← Back to Storefront</span>
-              </button>
+            <div className="w-full bg-[#071B3A] border-b border-amber-400/50 px-4 py-1.5 flex items-center justify-center gap-2 text-center z-30">
+              <p className="text-xs font-semibold text-white truncate">
+                Browsing with {enteredTenant.tenant_name}&apos;s code{" "}
+                <strong className="font-mono text-amber-300">{enteredTenant.referral_code}</strong>
+              </p>
             </div>
           )}
 
@@ -4208,7 +4247,7 @@ Issue: ${escDesc}`;
                   onSelectCategory={(catId) => setActiveCategory(catId)}
                   onOpenSolar={() => setCurrentRoom("solar")}
                   onAddToCart={addToCart}
-                  onViewProduct={setSelectedProduct}
+                  onViewProduct={handleViewProduct}
                   onAskCoop={handleOpenCoopRequest}
                   onOpenInvoice={() => setCurrentRoom("invoice")}
                   cartCount={cart.length}
@@ -4241,7 +4280,7 @@ Issue: ${escDesc}`;
 
                 <div className="flex flex-col gap-4">
                   {displayedProducts.slice(0, 42).map((p, index) => (
-                    <ProductCard key={p.id} p={p} index={products.indexOf(p)} onAdd={addToCart} onView={setSelectedProduct} onAskCoop={handleOpenCoopRequest} displayPrice={getDisplayPrice(p)} />
+                    <ProductCard key={p.id} p={p} index={products.indexOf(p)} onAdd={addToCart} onView={handleViewProduct} onAskCoop={handleOpenCoopRequest} displayPrice={getDisplayPrice(p)} />
                   ))}
                 </div>
               </motion.div>
@@ -4261,7 +4300,7 @@ Issue: ${escDesc}`;
 
                 <div className="flex flex-col gap-4">
                   {displayedProducts.filter(p => p.promo).map((p, index) => (
-                    <ProductCard key={p.id} p={p} index={products.indexOf(p)} onAdd={addToCart} onView={setSelectedProduct} onAskCoop={handleOpenCoopRequest} displayPrice={getDisplayPrice(p)} />
+                    <ProductCard key={p.id} p={p} index={products.indexOf(p)} onAdd={addToCart} onView={handleViewProduct} onAskCoop={handleOpenCoopRequest} displayPrice={getDisplayPrice(p)} />
                   ))}
                 </div>
               </motion.div>
@@ -4290,7 +4329,7 @@ Issue: ${escDesc}`;
                   </div>
                   {displayedProducts.map(p => (
                     <div key={p.id} className="flex justify-between items-center py-1.5 border-b border-slate-800/40 hover:bg-slate-900/30 px-1 cursor-pointer rounded"
-                         onClick={() => setSelectedProduct(p)}>
+                         onClick={() => handleViewProduct(p)}>
                       <div className="min-w-0 w-2/3 pr-2">
                         <p className="font-bold text-xs text-slate-200 truncate">{p.n}</p>
                         <p className="text-[9px] text-[var(--mu)] truncate font-mono">{p.sp}</p>
@@ -4306,7 +4345,7 @@ Issue: ${escDesc}`;
                   
                   {displayedSolarProducts.map(s => (
                     <div key={s.id} className="flex justify-between items-center py-1.5 border-b border-slate-800/40 hover:bg-slate-900/30 px-1 cursor-pointer rounded"
-                         onClick={() => setSelectedProduct(s)}>
+                         onClick={() => handleViewProduct(s)}>
                       <div className="min-w-0 w-2/3 pr-2">
                         <p className="font-bold text-xs text-[#1a1a2e] truncate">{s.n}</p>
                         <p className="text-[9px] text-[#dc3545] truncate font-mono">{s.sp}</p>
@@ -4411,7 +4450,7 @@ Issue: ${escDesc}`;
                           product={p} 
                           index={index} 
                           total={displayedProducts.length} 
-                          onView={setSelectedProduct} 
+                          onView={handleViewProduct} 
                         />
                       ));
                     } catch (error) {
@@ -4736,7 +4775,7 @@ Issue: ${escDesc}`;
                           </label>
                           <input
                             type="text"
-                            placeholder="e.g. SHAMASFINDINGS01 or MARTINSQW13"
+                            placeholder="Enter referral code"
                             value={invoiceTenantCode}
                             onChange={(e) => setInvoiceTenantCode(e.target.value.toUpperCase())}
                             className="w-full bg-slate-50 rounded border border-slate-300 px-3 py-2 text-sm text-[#1a1a2e] font-mono uppercase outline-none focus:border-emerald-500"
@@ -4747,7 +4786,7 @@ Issue: ${escDesc}`;
                           className="w-full py-3 mt-2 bg-red-600 hover:bg-red-700 text-white rounded font-bold uppercase tracking-wider text-xs transition-colors flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
                         >
                           <FileText className="w-4 h-4 text-white" /> 
-                          <span className="font-bold">Generate HiTech Invoice</span>
+                          <span className="font-bold">Generate HiTech Distributors Invoice</span>
                         </button>
                       </div>
                     ) : (
@@ -4779,6 +4818,9 @@ Issue: ${escDesc}`;
                               <p>Customer: {customerName}</p>
                               <p>Phone: {customerPhone}</p>
                               {customerEmail && <p>Email: {customerEmail}</p>}
+                              {(invoiceTenantCode || enteredTenant?.referral_code) && (
+                                <p>Referral code: {(invoiceTenantCode || enteredTenant?.referral_code || "").trim().toUpperCase()}</p>
+                              )}
                             </div>
                             
                             <div className="border-t-2 border-b-2 border-[#1a1a2e] py-2 mt-2">
@@ -5265,7 +5307,12 @@ Issue: ${escDesc}`;
                     </div>
                     <button
                       onClick={() => {
-                        const message = `Hello, I ran the Solar Sizing tool. Recommended setup:\nInverter: ${sizingRecommendation.recommendedInverter?.name}\nBattery: ${sizingRecommendation.recommendedBattery?.name}\nPanels: ${sizingRecommendation.recommendedPanels?.quantity}x ${sizingRecommendation.recommendedPanels?.name}`;
+                        const activeRef = (enteredTenant?.referral_code || invoiceTenantCode || "").trim().toUpperCase();
+                        const baseMessage = `Hello HiTech Distributors, I ran the Solar Sizing tool. Recommended setup:\nInverter: ${sizingRecommendation.recommendedInverter?.name}\nBattery: ${sizingRecommendation.recommendedBattery?.name}\nPanels: ${sizingRecommendation.recommendedPanels?.quantity}x ${sizingRecommendation.recommendedPanels?.name}`;
+                        const message = activeRef ? `${baseMessage}\nReferral code: ${activeRef}` : baseMessage;
+                        if (activeRef) {
+                          db.logTenantInterest({ referralCode: activeRef, action: "whatsapp" });
+                        }
                         window.open(`https://wa.me/${WA_SALES}?text=${encodeURIComponent(message)}`, "_blank");
                       }}
                       className="w-full py-3 bg-[#1a2a4a] border-2 border-[#1a2a4a] text-white hover:bg-white hover:text-black font-bold uppercase tracking-widest text-xs transition-colors"
@@ -5303,7 +5350,7 @@ Issue: ${escDesc}`;
                       } as any}
                       index={solarProducts.indexOf(p)}
                       onAdd={(mappedP) => addToCart(mappedP)}
-                      onView={(mappedP) => setSelectedProduct(p as any)}
+                      onView={() => handleViewProduct(p as any)}
                       onAskCoop={(mappedP) => handleOpenCoopRequest(mappedP)}
                       displayPrice={getDisplayPrice(p as any)}
                     />
@@ -8360,25 +8407,6 @@ Issue: ${escDesc}`;
           {/* Floating Action Stack */}
           {inStore && (
             <div className="fixed bottom-20 right-4 flex flex-col gap-2 z-50 pointer-events-none items-end">
-              {enteredTenant && !activeTenantSpace && (
-                <motion.button 
-                  drag
-                  dragMomentum={false}
-                  onClick={() => {
-                    setActiveTenantSpace(enteredTenant);
-                    setInStore(true);
-                  }}
-                  className="px-3.5 py-2.5 bg-emerald-600 hover:bg-emerald-500 rounded-full flex items-center gap-1.5 text-white shadow-[0_6px_20px_rgba(16,185,129,0.5)] border-2 border-white/40 cursor-grab active:cursor-grabbing pointer-events-auto"
-                  title={`Direct return to ${enteredTenant.tenant_name}'s storefront`}
-                  whileHover={{ scale: 1.05 }}
-                  whileTap={{ scale: 0.95 }}
-                >
-                  <Store className="w-4 h-4 text-white flex-shrink-0" />
-                  <span className="text-[10px] font-black uppercase tracking-wider whitespace-nowrap">
-                    ← {enteredTenant.tenant_name.split(' ')[0]}'s Store
-                  </span>
-                </motion.button>
-              )}
               <motion.button 
                 drag
                 dragMomentum={false}
@@ -8427,20 +8455,6 @@ Issue: ${escDesc}`;
                 >
                   <Handshake className="w-4 h-4" />
                   <span className="text-[7.5px] font-black mt-[1px] tracking-wide">ALLY</span>
-                </motion.button>
-              )}
-              {hubTenants.filter(t => t.status === 'active' || t.status === 'trial').length > 0 && (
-                <motion.button 
-                  drag
-                  dragMomentum={false}
-                  onClick={() => setShowTenantDirectory(true)}
-                  className="w-12 h-12 bg-emerald-600 hover:bg-emerald-500 rounded-full flex flex-col items-center justify-center text-white shadow-[0_4px_15px_rgba(16,185,129,0.4)] border-2 border-white/20 cursor-grab active:cursor-grabbing pointer-events-auto"
-                  title="Mini-Stores"
-                  whileHover={{ scale: 1.05 }}
-                  whileTap={{ scale: 0.95 }}
-                >
-                  <Store className="w-4 h-4" />
-                  <span className="text-[7px] font-black mt-[1px] tracking-wide">TENANT</span>
                 </motion.button>
               )}
               {!activeTenantSpace &&
@@ -8676,6 +8690,7 @@ Issue: ${escDesc}`;
         onAskCoop={handleOpenCoopRequest}
         canManage={staffIsLoggedIn}
         WA_SALES={WA_SALES}
+        referralCode={enteredTenant?.referral_code || invoiceTenantCode || ""}
       />
 
       {/* Bulk Tagging Overlay */}
@@ -8836,7 +8851,7 @@ Issue: ${escDesc}`;
                   Is this who you want to buy from?
                 </p>
                 <p className="text-xs text-white text-center leading-relaxed" style={{ color: "#ffffff" }}>
-                  Confirm to enter this storefront, browse available items, and ask HiTech for current pricing and availability via WhatsApp.
+                  Confirm to enter this storefront, browse available items, and ask HiTech Distributors for current pricing and availability via WhatsApp.
                 </p>
                 {confirmTenant.description && (
                   <div className="mt-3 pt-3 border-t border-slate-800/80 text-xs text-white line-clamp-3 italic">
@@ -8874,6 +8889,69 @@ Issue: ${escDesc}`;
         </div>
       );})()}
 
+      {/* FAST SINGLE-TENANT LOADING FRAME (no forced timer, appears instantly while fetching single DB row) */}
+      {tenantLookupOverlay.active && (
+        <div className="fixed inset-0 z-[2650] flex items-center justify-center p-4 bg-slate-950/95 backdrop-blur-md">
+          <div className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-sm p-6 text-center flex flex-col items-center gap-3 shadow-2xl">
+            <RefreshCw className="w-8 h-8 text-red-500 animate-spin" />
+            <h3 className="text-base font-black text-white tracking-wide">
+              {tenantLookupOverlay.tenantName
+                ? `Opening ${tenantLookupOverlay.tenantName}'s storefront`
+                : "Opening storefront..."}
+            </h3>
+            <p className="text-xs text-slate-300">
+              HiTech Distributors
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* CONFIRMATION BEFORE ENTERING HITECH DISTRIBUTORS SHOWROOM FROM A TENANT */}
+      {pendingShowroomConfirm && (
+        <div className="fixed inset-0 z-[2700] flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm">
+          <div className="bg-slate-900 border-2 border-red-500/60 rounded-2xl w-full max-w-md p-6 shadow-2xl flex flex-col gap-5 text-white">
+            <div className="flex flex-col gap-2 text-center">
+              <h3 className="text-base font-black uppercase tracking-wider text-white">
+                HiTech Distributors Showroom
+              </h3>
+              <p className="text-sm text-white leading-relaxed">
+                You are entering the HiTech Distributors showroom with{" "}
+                <strong>{pendingShowroomConfirm.tenant_name}</strong>&apos;s code{" "}
+                <strong className="font-mono text-amber-300">{pendingShowroomConfirm.referral_code}</strong>. Your orders will be confirmed under this code.
+              </p>
+            </div>
+            <div className="flex flex-col sm:flex-row gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  const tenant = pendingShowroomConfirm;
+                  rememberEnteredTenant(tenant);
+                  db.logTenantInterest({
+                    referralCode: tenant.referral_code,
+                    action: "enter_showroom",
+                  });
+                  setPendingShowroomConfirm(null);
+                  setActiveTenantSpace(null);
+                  setCurrentRoom("showroom");
+                  setInStore(true);
+                }}
+                className="flex-1 py-3 px-4 bg-[#DC2626] hover:bg-[#B91C1C] text-white rounded-xl text-xs font-black uppercase tracking-wider transition-colors cursor-pointer shadow-md"
+                style={{ backgroundColor: "#DC2626", color: "#FFFFFF" }}
+              >
+                Continue
+              </button>
+              <button
+                type="button"
+                onClick={() => setPendingShowroomConfirm(null)}
+                className="flex-1 py-3 px-4 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-xs font-bold uppercase tracking-wider transition-colors border border-slate-700 cursor-pointer"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* FULL-SCREEN STANDALONE TENANT MINI-SPACE */}
       {activeTenantSpace && (() => {
         const isCustomOnly = db.isCustomGalleryOnlyTenant(activeTenantSpace);
@@ -8900,7 +8978,7 @@ Issue: ${escDesc}`;
           }
           return raw;
         })();
-        const tenantDirectMessage = `Hello ${tenantFirstName}, I saw your store on HiTech and I would like to ask you something.`;
+        const tenantDirectMessage = `Hello ${tenantFirstName}, I saw your store on HiTech Distributors and I would like to ask you something.`;
         const isAdminViewer = Boolean(hitechSession && ["master", "manager"].includes((hitechSession.role || "").toLowerCase()));
         const uniqueCategories = Array.from(new Set(currentTenantProducts.map(p => (p.category || "").trim()).filter(Boolean)));
         const visibleTenantProducts = activeTenantCategoryFilter === "All"
@@ -8915,14 +8993,12 @@ Issue: ${escDesc}`;
           {/* Standalone Brand Navigation Header */}
           <header className="flex-shrink-0 sticky top-0 z-40 bg-slate-900/95 backdrop-blur-md border-b border-slate-800 px-4 py-3 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 shadow-xl touch-auto">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="relative w-10 h-10 rounded-full overflow-hidden border-2 border-emerald-500 bg-slate-950 flex-shrink-0 shadow-[0_0_12px_rgba(16,185,129,0.3)] flex items-center justify-center">
-                {visitorPhotos.length > 0 ? (
+              {visitorPhotos.length > 0 && (
+                <div className="relative w-10 h-10 rounded-full overflow-hidden border-2 border-emerald-500 bg-slate-950 flex-shrink-0 shadow-[0_0_12px_rgba(16,185,129,0.3)] flex items-center justify-center">
                   <img src={visitorPhotos[0]} alt={activeTenantSpace.tenant_name} className={`w-full h-full ${isCustomOnly ? "object-contain p-0.5" : "object-cover"}`} />
-                ) : (
-                  <Store className="w-5 h-5 text-emerald-400" />
-                )}
-                <span className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-emerald-500 rounded-full border border-slate-900" />
-              </div>
+                  <span className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-emerald-500 rounded-full border border-slate-900" />
+                </div>
+              )}
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
                   <h1 className="text-sm sm:text-base font-black text-white uppercase tracking-wider truncate">
@@ -8933,10 +9009,14 @@ Issue: ${escDesc}`;
                   </span>
                 </div>
                 <div className="flex items-center gap-2 text-[10px]">
-                  <span className="text-white font-semibold truncate max-w-[160px] sm:max-w-none">
-                    {activeTenantSpace.category}
-                  </span>
-                  <span className="text-slate-400">•</span>
+                  {activeTenantSpace.category && (
+                    <>
+                      <span className="text-white font-semibold truncate max-w-[160px] sm:max-w-none">
+                        {activeTenantSpace.category}
+                      </span>
+                      <span className="text-slate-400">•</span>
+                    </>
+                  )}
                   <button 
                     onClick={() => {
                       navigator.clipboard.writeText(activeTenantSpace.referral_code);
@@ -8971,15 +9051,12 @@ Issue: ${escDesc}`;
 
               <button 
                 onClick={() => {
-                  rememberEnteredTenant(activeTenantSpace);
-                  setActiveTenantSpace(null);
-                  setCurrentRoom("showroom");
-                  setInStore(true);
+                  setPendingShowroomConfirm(activeTenantSpace);
                 }}
                 className="px-3 py-1.5 rounded-xl bg-blue-900/60 hover:bg-blue-800 text-blue-200 hover:text-white border border-blue-700/80 text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5 transition-colors cursor-pointer shadow-sm flex-shrink-0"
-                title="Visit HiTech Distributors Main Showroom"
+                title="Browse HiTech Distributors Showroom"
               >
-                <span>🏢 Main Showroom</span>
+                <span>Browse HiTech Distributors Showroom</span>
               </button>
 
               {isAdminViewer && (
@@ -9109,27 +9186,25 @@ Issue: ${escDesc}`;
             </div>
 
             {/* 1. Tenant Name & Business Introduction */}
-            <section className="bg-gradient-to-br from-slate-900 to-slate-950 border border-slate-800 rounded-2xl p-5 sm:p-6 shadow-xl relative">
-              <div className="flex flex-col md:flex-row gap-6 items-start">
-                {/* Photo or Logo */}
-                <div className="w-full md:w-48 aspect-video md:aspect-square rounded-xl bg-slate-950 border border-slate-800 overflow-hidden flex-shrink-0 shadow-inner flex items-center justify-center">
-                  {visitorPhotos.length > 0 ? (
-                    <img 
-                      src={visitorPhotos[0]} 
-                      alt={activeTenantSpace.tenant_name} 
-                      className={`w-full h-full ${isCustomOnly ? "object-contain p-2" : "object-cover"}`} 
+            <section className="bg-gradient-to-br from-slate-900 to-slate-950 border border-slate-800 rounded-2xl p-5 sm:p-6 shadow-xl relative flex flex-col gap-4">
+              <div className="flex items-start gap-4">
+                {visitorPhotos.length > 0 && (
+                  <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl bg-slate-950 border border-slate-800 overflow-hidden flex-shrink-0 shadow-inner flex items-center justify-center">
+                    <img
+                      src={visitorPhotos[0]}
+                      alt={activeTenantSpace.tenant_name}
+                      className={`w-full h-full ${isCustomOnly ? "object-contain p-1.5" : "object-cover"}`}
                     />
-                  ) : (
-                    <Store className="w-16 h-16 text-emerald-800/40" />
-                  )}
-                </div>
+                  </div>
+                )}
 
-                {/* Details */}
-                <div className="flex-1 flex flex-col gap-3 w-full">
+                <div className="flex-1 flex flex-col gap-2 min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-[10px] uppercase font-bold tracking-widest bg-emerald-950/80 text-white border border-emerald-500/60 px-2.5 py-1 rounded-md shadow-sm" style={{ color: "#ffffff" }}>
-                      {activeTenantSpace.category}
-                    </span>
+                    {activeTenantSpace.category && (
+                      <span className="text-[10px] uppercase font-bold tracking-widest bg-emerald-950/80 text-white border border-emerald-500/60 px-2.5 py-1 rounded-md shadow-sm" style={{ color: "#ffffff" }}>
+                        {activeTenantSpace.category}
+                      </span>
+                    )}
                     <span className="text-[10px] font-mono text-white bg-slate-900 border border-slate-700 px-2 py-1 rounded shadow-sm" style={{ color: "#ffffff" }}>
                       Promo Code: <strong className="text-white font-black">{activeTenantSpace.referral_code}</strong>
                     </span>
@@ -9138,39 +9213,63 @@ Issue: ${escDesc}`;
                   <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight" style={{ color: "#ffffff" }}>
                     {activeTenantSpace.tenant_name}
                   </h2>
-
-                  {(activeTenantSpace.contact_info?.owner_name || activeTenantSpace.contact_info?.location || activeTenantSpace.contact_info?.facebook) && (
-                    <div className="flex flex-wrap gap-2 text-[11px] text-white">
-                      {activeTenantSpace.contact_info?.owner_name && (
-                        <span className="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 text-white flex items-center gap-1.5" style={{ color: "#ffffff" }}>
-                          <User className="w-3.5 h-3.5 text-emerald-400" />
-                          <span>Owner: <strong className="text-white">{activeTenantSpace.contact_info.owner_name}</strong></span>
-                        </span>
-                      )}
-                      {activeTenantSpace.contact_info?.location && (
-                        <span className="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 text-white flex items-center gap-1.5" style={{ color: "#ffffff" }}>
-                          <MapPin className="w-3.5 h-3.5 text-emerald-400" />
-                          <span>{activeTenantSpace.contact_info.location}</span>
-                        </span>
-                      )}
-                      {activeTenantSpace.contact_info?.facebook && (
-                        <span className="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 text-white flex items-center gap-1.5" style={{ color: "#ffffff" }}>
-                          <Facebook className="w-3.5 h-3.5 text-blue-400" />
-                          <span>{activeTenantSpace.contact_info.facebook}</span>
-                        </span>
-                      )}
-                    </div>
-                  )}
-
-                  <div className="text-xs sm:text-sm text-white leading-relaxed bg-slate-950/80 p-4 rounded-xl border border-slate-800 shadow-inner" style={{ color: "#ffffff" }}>
-                    <h4 className="text-xs font-black uppercase tracking-widest text-white mb-2 flex items-center gap-1.5" style={{ color: "#ffffff" }}>
-                      <Store className="w-3.5 h-3.5 text-white" />
-                      <span>About This Merchant</span>
-                    </h4>
-                    <p className="text-white text-xs sm:text-sm leading-relaxed font-normal" style={{ color: "#ffffff" }}>{activeTenantSpace.description}</p>
-                  </div>
                 </div>
               </div>
+
+              {/* Primary CTA directly under the tenant name — visible without scrolling */}
+              <button
+                type="button"
+                onClick={() => setPendingShowroomConfirm(activeTenantSpace)}
+                className="w-full py-3.5 px-5 bg-[#DC2626] hover:bg-[#B91C1C] text-white rounded-xl text-sm font-black uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg transition-colors cursor-pointer"
+                style={{ backgroundColor: "#DC2626", color: "#FFFFFF" }}
+              >
+                <Store className="w-4 h-4 shrink-0 text-white" />
+                <span>ENTER HITECH DISTRIBUTORS STOREFRONT</span>
+              </button>
+
+              {(activeTenantSpace.contact_info?.owner_name || activeTenantSpace.contact_info?.location || activeTenantSpace.contact_info?.facebook) && (
+                <div className="flex flex-wrap gap-2 text-[11px] text-white">
+                  {activeTenantSpace.contact_info?.owner_name && (
+                    <span className="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 text-white flex items-center gap-1.5" style={{ color: "#ffffff" }}>
+                      <User className="w-3.5 h-3.5 text-emerald-400" />
+                      <span>Owner: <strong className="text-white">{activeTenantSpace.contact_info.owner_name}</strong></span>
+                    </span>
+                  )}
+                  {activeTenantSpace.contact_info?.location && (
+                    <span className="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 text-white flex items-center gap-1.5" style={{ color: "#ffffff" }}>
+                      <MapPin className="w-3.5 h-3.5 text-emerald-400" />
+                      <span>{activeTenantSpace.contact_info.location}</span>
+                    </span>
+                  )}
+                  {activeTenantSpace.contact_info?.facebook && (
+                    <span className="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 text-white flex items-center gap-1.5" style={{ color: "#ffffff" }}>
+                      <Facebook className="w-3.5 h-3.5 text-blue-400" />
+                      <span>{activeTenantSpace.contact_info.facebook}</span>
+                    </span>
+                  )}
+                </div>
+              )}
+
+              {activeTenantSpace.description && (
+                <div className="text-xs sm:text-sm text-white leading-relaxed bg-slate-950/80 p-4 rounded-xl border border-slate-800 shadow-inner" style={{ color: "#ffffff" }}>
+                  <h4 className="text-xs font-black uppercase tracking-widest text-white mb-2 flex items-center gap-1.5" style={{ color: "#ffffff" }}>
+                    <Store className="w-3.5 h-3.5 text-white" />
+                    <span>About This Merchant</span>
+                  </h4>
+                  <p className="text-white text-xs sm:text-sm leading-relaxed font-normal" style={{ color: "#ffffff" }}>{activeTenantSpace.description}</p>
+                </div>
+              )}
+
+              {/* Second CTA directly under the About text */}
+              <button
+                type="button"
+                onClick={() => setPendingShowroomConfirm(activeTenantSpace)}
+                className="w-full py-3.5 px-5 bg-[#DC2626] hover:bg-[#B91C1C] text-white rounded-xl text-sm font-black uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg transition-colors cursor-pointer"
+                style={{ backgroundColor: "#DC2626", color: "#FFFFFF" }}
+              >
+                <Store className="w-4 h-4 shrink-0 text-white" />
+                <span>ENTER HITECH DISTRIBUTORS STOREFRONT</span>
+              </button>
             </section>
 
             {/* 2. CONTACT ROW (one full-width gold-and-green Chat button; hidden if tenant has no number) */}
@@ -9209,7 +9308,7 @@ Issue: ${escDesc}`;
                       )}
                     </a>
                     <p className="text-xs text-white leading-snug" style={{ color: "#e2e8f0" }}>
-                      To buy a product, tap Ask for price so HiTech can confirm your order.
+                      To buy a product, tap Ask for price so HiTech Distributors can confirm your order.
                     </p>
                   </>
                 )}
@@ -9234,7 +9333,7 @@ Issue: ${escDesc}`;
                     <span style={{ color: "#ffffff" }}>Product Catalog & Listings</span>
                   </h3>
                   <p className="text-xs text-white mt-0.5" style={{ color: "#ffffff" }}>
-                    Browse items from {activeTenantSpace.tenant_name} and tap Ask for price to chat directly with HiTech
+                    Browse items from {activeTenantSpace.tenant_name} and tap Ask for price to chat directly with HiTech Distributors
                   </p>
                 </div>
                 <div className="text-xs font-mono text-emerald-400 bg-emerald-950/40 border border-emerald-800/40 px-3 py-1 rounded-full w-fit">
@@ -9265,19 +9364,21 @@ Issue: ${escDesc}`;
               {loadingTenantProducts ? (
                 <div className="py-16 text-center flex flex-col items-center justify-center gap-3">
                   <RefreshCw className="w-8 h-8 text-emerald-400 animate-spin" />
-                  <p className="text-xs text-white font-mono" style={{ color: "#ffffff" }}>Loading merchant products...</p>
+                  <p className="text-xs text-white font-mono" style={{ color: "#ffffff" }}>
+                    Opening {activeTenantSpace.tenant_name}&apos;s storefront
+                  </p>
                 </div>
               ) : visibleTenantProducts.length === 0 ? (
                 <div className="py-12 px-6 rounded-2xl bg-slate-900/60 border border-dashed border-slate-800 text-center flex flex-col items-center gap-3">
                   <Store className="w-10 h-10 text-slate-400" />
                   <h4 className="text-sm font-bold text-white uppercase tracking-wider" style={{ color: "#ffffff" }}>
                     {activeTenantSpace.contact_info?.is_affiliate_only
-                      ? "Official HiTech Affiliate Partner"
+                      ? "Official HiTech Distributors Affiliate Partner"
                       : "No Products Currently Listed"}
                   </h4>
                   <p className="text-xs text-white max-w-sm" style={{ color: "#e2e8f0" }}>
                     {activeTenantSpace.contact_info?.is_affiliate_only
-                      ? `${activeTenantSpace.tenant_name} is a full affiliate marketer for HiTech Distributors. Browse the main HiTech showroom or chat with HiTech using referral code ${activeTenantSpace.referral_code}.`
+                      ? `${activeTenantSpace.tenant_name} is a full affiliate marketer for HiTech Distributors. Browse the HiTech Distributors showroom or chat with HiTech Distributors using referral code ${activeTenantSpace.referral_code}.`
                       : `Products are being updated for ${activeTenantSpace.tenant_name}. Reach out via WhatsApp for availability.`}
                   </p>
                   <div className="flex flex-wrap items-center justify-center gap-2 mt-2">
@@ -9285,33 +9386,32 @@ Issue: ${escDesc}`;
                       <button
                         type="button"
                         onClick={() => {
-                          rememberEnteredTenant(activeTenantSpace);
-                          setInvoiceTenantCode(activeTenantSpace.referral_code);
-                          setActiveTenantSpace(null);
-                          setCurrentRoom("showroom");
-                          setInStore(true);
+                          setPendingShowroomConfirm(activeTenantSpace);
                         }}
                         className="px-5 py-2.5 bg-blue-700 hover:bg-blue-600 text-white rounded-xl text-xs font-bold uppercase tracking-wider flex items-center gap-2 cursor-pointer"
                         style={{ color: "#ffffff" }}
                       >
                         <Store className="w-4 h-4 text-white" />
-                        <span style={{ color: "#ffffff" }}>Browse HiTech Showroom</span>
+                        <span style={{ color: "#ffffff" }}>Browse HiTech Distributors Showroom</span>
                       </button>
                     )}
                     {hitechContactWaDigits && (
                       <a 
-                        href={`https://wa.me/${hitechContactWaDigits}?text=${encodeURIComponent(`Good day HiTech. I am coming from ${activeTenantSpace.tenant_name}. Please send me product availability. Referral code: ${activeTenantSpace.referral_code}`)}`}
+                        href={`https://wa.me/${hitechContactWaDigits}?text=${encodeURIComponent(`Good day HiTech Distributors. I am coming from ${activeTenantSpace.tenant_name}. Please send me product availability. Referral code: ${activeTenantSpace.referral_code}`)}`}
                         target="_blank" 
                         rel="noreferrer"
                         onClick={() => {
                           rememberEnteredTenant(activeTenantSpace);
-                          setInvoiceTenantCode(activeTenantSpace.referral_code);
+                          db.logTenantInterest({
+                            referralCode: activeTenantSpace.referral_code,
+                            action: "whatsapp",
+                          });
                         }}
                         className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold uppercase tracking-wider flex items-center gap-2"
                         style={{ color: "#ffffff" }}
                       >
                         <MessageSquare className="w-4 h-4 text-white" />
-                        <span style={{ color: "#ffffff" }}>Contact HiTech</span>
+                        <span style={{ color: "#ffffff" }}>Contact HiTech Distributors</span>
                       </a>
                     )}
                   </div>
@@ -9322,7 +9422,7 @@ Issue: ${escDesc}`;
                     const prodPhotos = db.getProductPhotos(prod);
                     const activeIdx = Math.min(activeProductPhotoIndex[prod.id] || 0, Math.max(0, prodPhotos.length - 1));
                     const activePhoto = prodPhotos[activeIdx] || "";
-                    const askPriceMessage = `Good day HiTech. I am interested in ${prod.product_name}. Please send me the price and availability. Referral code: ${activeTenantSpace.referral_code}`;
+                    const askPriceMessage = `Hello HiTech Distributors, I am interested in ${prod.product_name}. Please send me the price and availability. Referral code: ${activeTenantSpace.referral_code}`;
 
                     return (
                       <div 
@@ -9406,7 +9506,12 @@ Issue: ${escDesc}`;
                             rel="noreferrer"
                             onClick={() => {
                               rememberEnteredTenant(activeTenantSpace);
-                              setInvoiceTenantCode(activeTenantSpace.referral_code);
+                              db.logTenantInterest({
+                                referralCode: activeTenantSpace.referral_code,
+                                productId: prod.id,
+                                productName: prod.product_name,
+                                action: "whatsapp",
+                              });
                               db.saveTenantOrder({
                                 tenant_id: activeTenantSpace.id,
                                 tenant_name: activeTenantSpace.tenant_name,
@@ -9419,7 +9524,7 @@ Issue: ${escDesc}`;
                                 customer_name: "WhatsApp Price Inquiry",
                                 customer_phone: "",
                                 delivery: false,
-                                notes: `Asked for price via HiTech WhatsApp (Referral: ${activeTenantSpace.referral_code})`,
+                                notes: `Asked for price via HiTech Distributors WhatsApp (Referral: ${activeTenantSpace.referral_code})`,
                                 status: "New"
                               }).catch(() => {});
                             }}
@@ -9494,7 +9599,10 @@ Issue: ${escDesc}`;
             onSetStorefrontEnquiryNotice={setStorefrontEnquiryNotice}
             onContactHiTechClick={() => {
               rememberEnteredTenant(activeTenantSpace);
-              setInvoiceTenantCode(activeTenantSpace.referral_code);
+              db.logTenantInterest({
+                referralCode: activeTenantSpace.referral_code,
+                action: "whatsapp",
+              });
             }}
             onExit={() => {
               setActiveTenantSpace(null);
@@ -10196,6 +10304,7 @@ Issue: ${escDesc}`;
         <CoopRequestModal
           product={coopRequestTarget}
           initialMode={coopRequestTarget ? "request" : "check_invite"}
+          referralCode={enteredTenant?.referral_code || invoiceTenantCode || ""}
           onClose={() => {
             setCoopRequestTarget(null);
             setShowCheckMyInvite(false);
@@ -10255,7 +10364,7 @@ Issue: ${escDesc}`;
         onClose={() => setActiveArticle(null)}
         onSelectArticle={(article) => setActiveArticle(article)}
         onSelectProduct={(prod) => {
-          setSelectedProduct(prod);
+          handleViewProduct(prod);
           setInStore(true);
           setCurrentRoom("showroom");
         }}

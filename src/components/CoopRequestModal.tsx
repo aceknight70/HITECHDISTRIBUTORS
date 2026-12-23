@@ -22,6 +22,7 @@ interface CoopRequestModalProps {
     displayPrice: string;
   } | null;
   initialMode?: CoopRequestModalMode;
+  referralCode?: string;
   onClose: () => void;
   onOpenMyRequest: (prefillRequestNo?: string) => void;
 }
@@ -75,9 +76,11 @@ function formatInviteStatusLabel(
 export default function CoopRequestModal({
   product,
   initialMode = "request",
+  referralCode,
   onClose,
   onOpenMyRequest,
 }: CoopRequestModalProps) {
+  const cleanRefCode = (referralCode || "").trim().toUpperCase();
   const [mode, setMode] = useState<CoopRequestModalMode>(initialMode);
 
   const [coops, setCoops] = useState<db.CoopPublicItem[]>([]);
@@ -287,11 +290,15 @@ export default function CoopRequestModal({
         p_member_code: memberCode,
         p_member_name: memberName,
         p_member_phone: memberPhone,
-        p_item_note:
-          inviteItemNote.trim() ||
-          (product
-            ? `${product.name} (${db.formatNaira(product.displayPrice)}) x ${quantity}`
-            : ""),
+        p_item_note: (() => {
+          const baseNote =
+            inviteItemNote.trim() ||
+            (product
+              ? `${product.name} (${db.formatNaira(product.displayPrice)}) x ${quantity}`
+              : "");
+          if (!cleanRefCode) return baseNote;
+          return baseNote ? `${baseNote} | Referral code: ${cleanRefCode}` : `Referral code: ${cleanRefCode}`;
+        })(),
         p_product_ref: product?.id || "",
         p_product_name: product?.name || "",
         p_quoted_price: unitPriceNum,
@@ -335,7 +342,10 @@ export default function CoopRequestModal({
       const rawShareText =
         res.share_text ||
         `Hello, I asked my cooperative (${inviteCoopName.trim()}) to join HiTech Distributors so members can request items: {link}`;
-      const shareMessage = rawShareText.replace(/\{link\}/gi, fullLink);
+      const baseShareMessage = rawShareText.replace(/\{link\}/gi, fullLink);
+      const shareMessage = cleanRefCode && !baseShareMessage.includes(cleanRefCode)
+        ? `${baseShareMessage}\nReferral code: ${cleanRefCode}`
+        : baseShareMessage;
 
       if (extractedCode) {
         saveInviteCodeLocally(extractedCode);
@@ -428,9 +438,14 @@ export default function CoopRequestModal({
               <p className="text-sm font-mono font-bold text-black mt-1">
                 Price:{" "}
                 {product.displayPrice === "CALL"
-                  ? "CALL (HiTech will confirm price)"
+                  ? "CALL (HiTech Distributors will confirm price)"
                   : db.formatNaira(product.displayPrice)}
               </p>
+              {cleanRefCode && (
+                <p className="text-xs font-mono font-bold text-[#071B3A] mt-1">
+                  Referral code: {cleanRefCode}
+                </p>
+              )}
             </div>
           )}
 

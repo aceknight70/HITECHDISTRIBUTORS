@@ -221,21 +221,6 @@ export const HubletTopNav: React.FC<HubletTopNavProps> = ({
             {mobileSearchOpen ? <X className="w-4 h-4" /> : <Search className="w-4 h-4" />}
           </button>
 
-          {/* Active HubTenant shortcut (if visiting via referral) */}
-          {enteredTenant && !activeTenantSpace && (
-            <button
-              type="button"
-              onClick={onReturnToTenant}
-              title={`Return to ${enteredTenant.tenant_name}'s storefront`}
-              className="hidden sm:inline-flex h-9 px-2.5 rounded-lg bg-[#0F766E] hover:bg-[#0D655E] text-white text-xs font-semibold items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <Store className="w-3.5 h-3.5 shrink-0" />
-              <span className="max-w-[96px] truncate">
-                {enteredTenant.tenant_name.split(" ")[0]}
-              </span>
-            </button>
-          )}
-
           {/* Hublet Guide */}
           <button
             type="button"
