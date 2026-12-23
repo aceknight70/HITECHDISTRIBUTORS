@@ -1430,12 +1430,32 @@ export const DEFAULT_INITIAL_TENANTS: HubTenant[] = [
   }
 ];
 
-export async function fetchHubTenantByCode(code: string): Promise<HubTenant | null> {
-  const clean = (code || "").trim();
-  if (!clean || !isSupabaseConfigured) return null;
+const HUBLET_TENANTS_COLUMNS =
+  "id, tenant_name, category, description, photos, contact_info, invoicing_enabled, referral_code, assigned_by, commission_rate, pixel_id, status, date_added";
 
-  const safeColumns =
-    "id, tenant_name, description, category, photos, contact_info, invoicing_enabled, referral_code, assigned_by, commission_rate, pixel_id, status, date_added, referral_entries, discovery_entries";
+export type FetchTenantByCodeResult =
+  | { status: "found"; tenant: HubTenant }
+  | { status: "not_found" }
+  | { status: "error"; message: string; code?: string; details?: string };
+
+export async function fetchHubTenantByCode(code: string): Promise<FetchTenantByCodeResult> {
+  const clean = (code || "").trim().toUpperCase();
+  if (!clean) {
+    return { status: "not_found" };
+  }
+  if (!isSupabaseConfigured) {
+    console.error("[fetchHubTenantByCode] Supabase is not configured.", {
+      message: "Supabase client is not configured",
+      code: "NOT_CONFIGURED",
+      details: "Missing Supabase URL or anon key",
+    });
+    return {
+      status: "error",
+      message: "Supabase client is not configured",
+      code: "NOT_CONFIGURED",
+      details: "Missing Supabase URL or anon key",
+    };
+  }
 
   const normalizeSingleTenant = (row: any): HubTenant => {
     const { pin: _pin, pin_hash: _pinHash, ...safeTenant } = row;
@@ -1455,46 +1475,43 @@ export async function fetchHubTenantByCode(code: string): Promise<HubTenant | nu
   try {
     const { data, error } = await supabase
       .from("hublet_tenants")
-      .select(safeColumns)
-      .ilike("referral_code", clean)
-      .limit(1);
+      .select(HUBLET_TENANTS_COLUMNS)
+      .eq("referral_code", clean)
+      .eq("status", "active")
+      .maybeSingle();
 
-    if (!error && Array.isArray(data) && data.length > 0) {
-      return normalizeSingleTenant(data[0]);
+    if (error) {
+      console.error("[fetchHubTenantByCode] Supabase error:", {
+        message: error.message,
+        code: error.code,
+        details: error.details,
+      });
+      return {
+        status: "error",
+        message: error.message || "Supabase query failed",
+        code: error.code,
+        details: error.details,
+      };
     }
-  } catch (e) {
-    console.warn("Single-tenant lookup by code failed:", e);
-  }
 
-  // Secondary check: match known shorthand alias ONLY if exact code returned no row
-  const normalized = clean.replace(/[^A-Z0-9]/gi, "").toUpperCase();
-  const aliasMap: Record<string, string> = {
-    MARTINS: "MARTINSQW13",
-    MARTIN: "MARTINSQW13",
-    MARTINS13: "MARTINSQW13",
-    SHAMA: "SHAMASFINDINGS01",
-    SHAMAS: "SHAMASFINDINGS01",
-    WEALTH: "WEALTHFISH01",
-    SHEMAU: "SHEMAU01",
-    SHEMA: "SHEMAU01",
-    BENEVIA: "BENEVIA01",
-    BENEVIAWORLD: "BENEVIA01",
-  };
-  const aliasCode = aliasMap[normalized];
-  if (aliasCode && aliasCode.toUpperCase() !== clean.toUpperCase()) {
-    try {
-      const { data, error } = await supabase
-        .from("hublet_tenants")
-        .select(safeColumns)
-        .ilike("referral_code", aliasCode)
-        .limit(1);
-      if (!error && Array.isArray(data) && data.length > 0) {
-        return normalizeSingleTenant(data[0]);
-      }
-    } catch (e) {}
-  }
+    if (data) {
+      return { status: "found", tenant: normalizeSingleTenant(data) };
+    }
 
-  return null;
+    return { status: "not_found" };
+  } catch (e: any) {
+    console.error("[fetchHubTenantByCode] Network or unexpected error:", {
+      message: e?.message,
+      code: e?.code,
+      details: e?.details,
+    });
+    return {
+      status: "error",
+      message: e?.message || "Network or unexpected error",
+      code: e?.code,
+      details: e?.details,
+    };
+  }
 }
 
 export async function fetchHubTenants(): Promise<HubTenant[]> {

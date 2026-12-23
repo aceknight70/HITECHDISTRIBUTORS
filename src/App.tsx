@@ -1329,31 +1329,67 @@ export default function App() {
 
   // FAST SINGLE-TENANT OPEN: Read ?tenant= (or legacy ?ref=) immediately on mount
   // and fetch ONLY that one row straight from Supabase — never waits for full catalogue.
-  const openTenantByCodeFast = async (rawCode: string, source: 'referral' | 'discovery' = 'referral') => {
-    const cleanCode = rawCode.trim();
-    if (!cleanCode) return false;
+  // Only reports "not recognized" when the DB answers cleanly with no row;
+  // on any network/Supabase error, falls back to the full tenant loader.
+  const openTenantByCodeFast = async (
+    rawCode: string,
+    source: 'referral' | 'discovery' = 'referral'
+  ): Promise<'found' | 'not_found' | 'error'> => {
+    const cleanCode = rawCode.trim().toUpperCase();
+    if (!cleanCode) return 'not_found';
     setTenantLookupError("");
     setTenantLookupOverlay({ active: true, tenantName: null });
-    try {
-      const matched = await db.fetchHubTenantByCode(cleanCode);
-      if (matched) {
-        setTenantLookupOverlay({ active: true, tenantName: matched.tenant_name });
-        rememberEnteredTenant(matched);
-        setActiveTenantSpace(matched);
-        setPendingTenantConfirmation(null);
-        setShowTenantDirectory(false);
-        setInStore(true);
-        // Existing visit logging runs quietly in the background
-        logTenantTraffic(matched.id, matched.referral_code, source).catch(() => {});
-        setTenantLookupOverlay({ active: false, tenantName: null });
-        return true;
-      } else {
-        setTenantLookupOverlay({ active: false, tenantName: null });
-        return false;
-      }
-    } catch (e) {
+
+    const activateTenant = (matched: HubTenant) => {
+      setTenantLookupOverlay({ active: true, tenantName: matched.tenant_name });
+      rememberEnteredTenant(matched);
+      setActiveTenantSpace(matched);
+      setPendingTenantConfirmation(null);
+      setShowTenantDirectory(false);
+      setInStore(true);
+      logTenantTraffic(matched.id, matched.referral_code, source).catch(() => {});
       setTenantLookupOverlay({ active: false, tenantName: null });
-      return false;
+    };
+
+    try {
+      const result = await db.fetchHubTenantByCode(cleanCode);
+
+      if (result.status === "found") {
+        activateTenant(result.tenant);
+        return 'found';
+      }
+
+      if (result.status === "not_found") {
+        setTenantLookupOverlay({ active: false, tenantName: null });
+        return 'not_found';
+      }
+
+      // Request failed (network or Supabase error) — fall back to full tenant loader
+      try {
+        const allTenants = await db.fetchHubTenants();
+        const fallbackMatch = findMatchingTenant(allTenants, cleanCode);
+        if (fallbackMatch) {
+          activateTenant(fallbackMatch);
+          return 'found';
+        }
+      } catch (fallbackErr: any) {
+        console.error("[openTenantByCodeFast] Fallback fetchHubTenants failed:", {
+          message: fallbackErr?.message,
+          code: fallbackErr?.code,
+          details: fallbackErr?.details,
+        });
+      }
+
+      setTenantLookupOverlay({ active: false, tenantName: null });
+      return 'error';
+    } catch (e: any) {
+      console.error("[openTenantByCodeFast] Unexpected error:", {
+        message: e?.message,
+        code: e?.code,
+        details: e?.details,
+      });
+      setTenantLookupOverlay({ active: false, tenantName: null });
+      return 'error';
     }
   };
 
@@ -1361,31 +1397,65 @@ export default function App() {
     const urlParams = new URLSearchParams(window.location.search);
     const tenantParam = urlParams.get('tenant');
     const refCode = urlParams.get('ref');
-    const initialCode = (tenantParam || refCode || "").trim();
+    const initialCode = (tenantParam || refCode || "").trim().toUpperCase();
     if (!initialCode) return;
 
     let cancelled = false;
     (async () => {
       setTenantLookupOverlay({ active: true, tenantName: null });
-      try {
-        const matched = await db.fetchHubTenantByCode(initialCode);
+
+      const activateTenant = (matched: HubTenant) => {
         if (cancelled) return;
-        if (matched) {
-          setTenantLookupOverlay({ active: true, tenantName: matched.tenant_name });
-          rememberEnteredTenant(matched);
-          setActiveTenantSpace(matched);
-          setPendingTenantConfirmation(null);
-          setShowTenantDirectory(false);
-          setInStore(true);
-          // Existing visit logging quietly in the background
-          logTenantTraffic(matched.id, matched.referral_code, 'referral').catch(() => {});
-        } else if (tenantParam) {
-          setTenantUrlNotice(`Tenant code "${initialCode}" was not recognized. Welcome to HiTech Distributors main showroom.`);
-          setTimeout(() => setTenantUrlNotice(""), 7000);
+        setTenantLookupOverlay({ active: true, tenantName: matched.tenant_name });
+        rememberEnteredTenant(matched);
+        setActiveTenantSpace(matched);
+        setPendingTenantConfirmation(null);
+        setShowTenantDirectory(false);
+        setInStore(true);
+        logTenantTraffic(matched.id, matched.referral_code, 'referral').catch(() => {});
+      };
+
+      try {
+        const result = await db.fetchHubTenantByCode(initialCode);
+        if (cancelled) return;
+
+        if (result.status === "found") {
+          activateTenant(result.tenant);
+        } else if (result.status === "not_found") {
+          if (tenantParam) {
+            setTenantUrlNotice(`Tenant code "${initialCode}" was not recognized. Welcome to HiTech Distributors main showroom.`);
+            setTimeout(() => setTenantUrlNotice(""), 7000);
+          }
+        } else {
+          // Request failed — fall back to full tenant loader before showing connection error
+          let fallbackMatch: HubTenant | undefined;
+          try {
+            const allTenants = await db.fetchHubTenants();
+            if (cancelled) return;
+            fallbackMatch = findMatchingTenant(allTenants, initialCode);
+          } catch (fallbackErr: any) {
+            console.error("[TenantURL] Fallback fetchHubTenants failed:", {
+              message: fallbackErr?.message,
+              code: fallbackErr?.code,
+              details: fallbackErr?.details,
+            });
+          }
+          if (cancelled) return;
+          if (fallbackMatch) {
+            activateTenant(fallbackMatch);
+          } else if (tenantParam) {
+            setTenantUrlNotice("Could not open the storefront. Check your connection and try again.");
+            setTimeout(() => setTenantUrlNotice(""), 7000);
+          }
         }
-      } catch (e) {
+      } catch (e: any) {
+        console.error("[TenantURL] Unexpected error:", {
+          message: e?.message,
+          code: e?.code,
+          details: e?.details,
+        });
         if (!cancelled && tenantParam) {
-          setTenantUrlNotice(`Could not load tenant code "${initialCode}". Welcome to HiTech Distributors main showroom.`);
+          setTenantUrlNotice("Could not open the storefront. Check your connection and try again.");
           setTimeout(() => setTenantUrlNotice(""), 7000);
         }
       } finally {
@@ -4068,28 +4138,32 @@ Issue: ${escDesc}`;
                   className="w-full min-w-0 box-border bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs font-mono text-white uppercase focus:border-emerald-500 focus:outline-none placeholder-slate-500 tracking-wider"
                   onKeyDown={async (e) => {
                     if (e.key === "Enter") {
-                      const code = tenantEntryCode.trim();
+                      const code = tenantEntryCode.trim().toUpperCase();
                       if (!code) return;
-                      const ok = await openTenantByCodeFast(code, 'referral');
-                      if (ok) {
+                      const outcome = await openTenantByCodeFast(code, 'referral');
+                      if (outcome === 'found') {
                         setTenantEntryCode("");
                         setTenantCodeError("");
-                      } else {
+                      } else if (outcome === 'not_found') {
                         setTenantCodeError(`Referral code "${code}" not found.`);
+                      } else {
+                        setTenantCodeError("Could not open the storefront. Check your connection and try again.");
                       }
                     }
                   }}
                 />
                 <button 
                   onClick={async () => {
-                    const code = tenantEntryCode.trim();
+                    const code = tenantEntryCode.trim().toUpperCase();
                     if (!code) return;
-                    const ok = await openTenantByCodeFast(code, 'referral');
-                    if (ok) {
+                    const outcome = await openTenantByCodeFast(code, 'referral');
+                    if (outcome === 'found') {
                       setTenantEntryCode("");
                       setTenantCodeError("");
-                    } else {
+                    } else if (outcome === 'not_found') {
                       setTenantCodeError(`Referral code "${code}" not found.`);
+                    } else {
+                      setTenantCodeError("Could not open the storefront. Check your connection and try again.");
                     }
                   }}
                   className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-4 py-2 rounded-lg text-xs uppercase tracking-wider transition-colors cursor-pointer shadow-md"
